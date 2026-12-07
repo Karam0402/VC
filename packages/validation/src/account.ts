@@ -50,3 +50,8 @@ export const setUserRolesSchema = z.object({
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type AddressInput = z.infer<typeof addressSchema>;
+
+export const deviceTokenSchema = z.object({
+  token: z.string().trim().min(20).max(4096),
+  platform: z.enum(["WEB", "ANDROID", "IOS"]),
+});

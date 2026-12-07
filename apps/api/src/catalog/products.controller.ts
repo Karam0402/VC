@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { Prisma } from "@erp/database";
 import { PERMISSIONS } from "@erp/shared-types";
@@ -36,6 +36,8 @@ import { CatalogCacheService } from "./catalog-cache.service";
 import { MediaService } from "./media.service";
 import { presentDetail, productDetailInclude } from "./product.presenter";
 import { ProductsService } from "./products.service";
+import { RedisService } from "../common/redis";
+import { recordRecentlyViewed } from "../users/me-extras.controller";
 
 const branchQuery = z.object({ branch: z.string().trim().toUpperCase().max(16).optional() });
 
@@ -46,6 +48,7 @@ export class PublicProductsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly products: ProductsService,
+    private readonly redis: RedisService,
   ) {}
 
   @Get()
@@ -56,12 +59,18 @@ export class PublicProductsController {
 
   @Get(":slug")
   @ApiZodQuery(branchQuery)
-  async detail(@Param("slug") slug: string, @Query(new ZodPipe(branchQuery)) q: z.infer<typeof branchQuery>) {
+  async detail(
+    @Req() req: { auth?: AuthContext },
+    @Param("slug") slug: string,
+    @Query(new ZodPipe(branchQuery)) q: z.infer<typeof branchQuery>,
+  ) {
     const product = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, isActive: true, category: { isActive: true, deletedAt: null } },
       include: productDetailInclude,
     });
     if (!product || product.variants.every((v) => !v.isActive)) throw AppException.notFound("Product");
+    // Signed-in customers get "recently viewed"; anonymous visitors are tracked by the app locally.
+    if (req.auth?.type === "CUSTOMER") void recordRecentlyViewed(this.redis, req.auth.userId, product.id).catch(() => undefined);
     const data = presentDetail(product, { admin: false, branchId: await this.products.publicBranchId(q.branch) });
     const cakeOptions = product.isCustomCake
       ? await this.prisma.cakeOption.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { displayOrder: "asc" }] })

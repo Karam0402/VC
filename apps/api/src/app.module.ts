@@ -34,6 +34,7 @@ import { UploadsController } from "./catalog/uploads.controller";
 import { HealthController } from "./health/health.controller";
 import { RolesController } from "./roles/roles.controller";
 import { MeController } from "./users/me.controller";
+import { MeExtrasController } from "./users/me-extras.controller";
 
 /** Shared infrastructure available to every feature module. */
 @Global()
@@ -96,6 +97,7 @@ export class AppModule {
         HealthController,
         AuthController,
         MeController,
+        MeExtrasController,
         RolesController,
         PublicCategoriesController,
         AdminCategoriesController,
