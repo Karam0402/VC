@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { colors } from "@/lib/theme";
 
-function Row({ href, label }: { href: "/account/profile" | "/account/addresses" | "/account/rewards"; label: string }) {
+function Row({ href, label }: { href: "/orders" | "/wishlist" | "/account/profile" | "/account/addresses" | "/account/rewards"; label: string }) {
   return (
     <Link href={href} asChild>
       <Pressable accessibilityRole="link" style={{ paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.neutral[100], flexDirection: "row", justifyContent: "space-between" }}>
@@ -44,6 +44,8 @@ export default function Account() {
         </View>
       </View>
       <View style={{ paddingHorizontal: 16 }}>
+        <Row href="/orders" label="My orders" />
+        <Row href="/wishlist" label="Wishlist" />
         <Row href="/account/profile" label="My profile" />
         <Row href="/account/addresses" label="Saved addresses" />
         <Row href="/account/rewards" label="Rewards & referrals" />

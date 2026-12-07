@@ -1,5 +1,6 @@
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 import { api } from "./api";
 
@@ -37,4 +38,17 @@ export async function unregisterPush(): Promise<void> {
   if (!registered) return;
   await api.me.removeDevice(registered).catch(() => undefined);
   registered = null;
+}
+
+/** Open the order when the customer taps an order-status notification (also when it launched the app). */
+export function useNotificationRouting(open: (orderId: string) => void): void {
+  useEffect(() => {
+    const go = (r: Notifications.NotificationResponse | null) => {
+      const id = (r?.notification.request.content.data as { orderId?: unknown } | undefined)?.orderId;
+      if (typeof id === "string") open(id);
+    };
+    go(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(go);
+    return () => sub.remove();
+  }, [open]);
 }

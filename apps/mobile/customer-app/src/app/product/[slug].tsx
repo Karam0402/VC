@@ -3,12 +3,13 @@ import { rupeesToPaise } from "@erp/shared-types";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Dimensions, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Dimensions, FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { DietMark, Heart, Price } from "@/components/product";
 import { Button, Chip, Loading, s, SectionTitle } from "@/components/ui";
 import { api } from "@/lib/api";
+import { errorMessage, useCart } from "@/lib/cart";
 import { colors } from "@/lib/theme";
 
 const W = Dimensions.get("window").width;
@@ -22,6 +23,9 @@ export default function ProductScreen() {
   const [variantId, setVariantId] = useState<string>();
   const [addons, setAddons] = useState<Record<string, number>>({});
   const [qty, setQty] = useState(1);
+  const { add } = useCart();
+  const [added, setAdded] = useState(false);
+  useEffect(() => setAdded(false), [variantId, addons, qty]);
 
   const variant = p?.variants.find((v) => v.id === variantId) ?? p?.variants.find((v) => v.isDefault) ?? p?.variants[0];
   const total = useMemo(() => {
@@ -125,7 +129,20 @@ export default function ProductScreen() {
             <Text style={{ fontSize: 18 }}>+</Text>
           </Pressable>
         </View>
-        <Button title={unavailable ?? `Add to cart · ${formatPaise(total)}`} disabled style={{ flex: 1 }} />
+        <Button
+          testID="add-to-cart"
+          title={unavailable ?? (added ? "Added ✓ View cart" : `Add to cart · ${formatPaise(total)}`)}
+          disabled={!!unavailable || !variant}
+          loading={add.isPending}
+          style={{ flex: 1 }}
+          onPress={() => {
+            if (added) return router.push("/cart");
+            add.mutate(
+              { variantId: variant!.id, quantity: qty, addons: Object.entries(addons).filter(([, n]) => n > 0).map(([addonId, quantity]) => ({ addonId, quantity })) },
+              { onSuccess: () => setAdded(true), onError: (e) => Alert.alert("Couldn't add to cart", errorMessage(e)) },
+            );
+          }}
+        />
       </View>
     </SafeAreaView>
   );

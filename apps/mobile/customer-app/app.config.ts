@@ -15,19 +15,24 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.example.bakery",
     supportsTablet: false,
-    infoPlist: { NSPhotoLibraryUsageDescription: "Choose a reference photo for your custom cake." },
+    infoPlist: {
+      NSPhotoLibraryUsageDescription: "Choose a reference photo for your custom cake.",
+      // Razorpay hands UPI payments to these apps.
+      LSApplicationQueriesSchemes: ["tez", "phonepe", "paytmmp", "credpay", "bhim", "upi"],
+    },
   },
   android: {
     package: process.env.ANDROID_PACKAGE ?? "com.example.bakery",
     // FCM: download google-services.json from Firebase and point this at it (not committed).
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
   },
   plugins: [
     "expo-router",
     "expo-secure-store",
     ["expo-image-picker", { photosPermission: "Choose a reference photo for your custom cake." }],
     ["expo-notifications", { color: "#F26F1D" }],
+    ["expo-location", { locationWhenInUsePermission: "Pin your delivery address so we can work out the exact delivery charge." }],
     ["expo-splash-screen", { backgroundColor: "#FFF8EB" }],
   ],
   experiments: { typedRoutes: false },

@@ -134,69 +134,79 @@ Token response:
 | GET | /store | Public | Business info, hours, holidays, open-now flag, contact and WhatsApp |
 | GET | /offers | Public | Active public coupons |
 
-## 5. Cart and checkout (`/cart`, `/checkout`)
+## 5. Store, cart and checkout (`/store`, `/cart`, `/checkout`)
 
-Guests get a cart via `X-Cart-Token`; it merges into the user cart on login.
+Built in Phase 5. Money in responses is a rupee string with two decimals (`"449.00"`); Razorpay amounts are paise integers.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | /cart | Public / Customer | Cart with live prices and availability warnings |
-| POST | /cart/items | Public / Customer | `{ productVariantId, quantity, addons: [{ addonId, quantity }], cakeCustomization?, notes? }` |
-| PATCH | /cart/items/:id | Public / Customer | Change quantity / add-ons / notes |
-| DELETE | /cart/items/:id | Public / Customer | Remove |
-| POST | /cart/coupon | Customer | Apply `{ code }`; DELETE to remove |
-| POST | /uploads/cake-reference | Customer | Signed upload params for a reference image (jpeg/png/webp ≤ 5 MB) |
-| POST | /checkout/quote | Customer | `{ fulfillmentType, addressId?, scheduledFor?, deliverySlotId?, couponCode?, redeemPoints? }` → server-computed line totals, discount, CGST/SGST/IGST, delivery, packaging, customization, round-off, grand total, warnings |
+| GET | /store | Public | Store name, branch address, open now, weekly hours, delivery radius and free-delivery threshold, pickup lead time, minimum order, loyalty point value, contact numbers |
+| GET | /store/slots | Public | `?date=YYYY-MM-DD` (default: next 7 days). Each slot with `available` and `reason` (`FULL`, `TOO_SOON`, `CLOSED`) |
+| GET | /cart | Public / Customer | Cart with live prices, `issues` (sold out, unavailable now, quantity limit…), coupon state and totals. Response carries `cartToken` for guests |
+| POST | /cart/items | Public / Customer | `{ variantId, quantity, addons: [{ addonId, quantity }], cake?, notes? }`. Identical lines are merged; custom cakes never are |
+| PATCH | /cart/items/:id | Public / Customer | `{ quantity }` |
+| DELETE | /cart/items/:id | Public / Customer | Remove a line |
+| DELETE | /cart | Public / Customer | Empty the cart and drop the coupon |
+| PUT | /cart/coupon | Public / Customer | `{ code }`. 422 `COUPON_INVALID` with a reason; a valid code below its minimum is kept and explained ("Add items worth Rs.200.00 more…") |
+| DELETE | /cart/coupon | Public / Customer | Remove the coupon |
+| POST | /checkout/quote | Customer | `{ fulfillmentType, addressId?, scheduledDate?, slotId?, couponCode?, loyaltyPoints?, notes? }` → lines, `issues`, `blockers` (closed, out of range, minimum order, slot full…), `canPlaceOrder`, coupon, loyalty, payment options (`online`, `cod`, public `razorpayKeyId`), totals with CGST/SGST or IGST, delivery and slot charge, round-off |
 
-`cakeCustomization`:
+Guests get a cart via the `X-Cart-Token` header (returned as `cartToken`); it merges into the customer's cart on the first signed-in request that sends it. Carts are per branch and stored on the server, so the website and the app share one cart.
+
+`cake`:
 
 ```json
 {
-  "flavourOptionId": "…", "weightOptionId": "…", "eggPreference": "EGGLESS",
-  "shapeOptionId": "…", "designOptionId": "…",
+  "flavourId": "…", "weightId": "…", "eggPreferenceId": "…", "shapeId": "…", "designId": "…",
   "messageOnCake": "Happy Birthday Riya", "referenceImageUrl": "https://res.cloudinary.com/…",
   "instructions": "Pink and gold theme"
 }
 ```
 
+Price = flavour rate per kg (or the product's own per-kg price) × weight + each option's flat charge (`quoteCustomCake` in `@erp/shared-types`, the same function the builders use for the live estimate).
+
+**Pricing order** (`priceOrder` in `@erp/shared-types`): line totals → coupon (allocated across eligible lines) → reward points (at most 50% of the order) → GST per line (prices include tax by default; intra-state CGST+SGST, otherwise IGST, by the delivery address's state) → delivery charge (distance slab, free above the threshold) + slot charge → round to the rupee.
+
 ## 6. Orders (`/orders`)
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| POST | /orders | Customer + Idempotency-Key | Place order from cart with the quote inputs and `paymentMethod` (`RAZORPAY` or `CASH_ON_DELIVERY` or `STORE`). Returns order; for Razorpay also `{ razorpayOrderId, amountPaise, keyId }` |
-| GET | /orders | Customer | Own order history |
-| GET | /orders/:id | Customer (own) | Detail with status timeline |
-| POST | /orders/:id/cancel | Customer (own) | Allowed until CONFIRMED (see state machine) |
-| POST | /orders/:id/reorder | Customer (own) | Copy available lines into cart |
-| GET | /orders/:id/invoice | Customer (own) | PDF invoice (signed URL) |
-| GET | /orders/:id/track | Customer (own) | Status + ETA; live updates on socket room `order:<id>` |
+| POST | /orders | Customer + `Idempotency-Key` (required) | `{ checkout: <quote input>, paymentMethod: "ONLINE" \| "COD" }`. Re-checks everything, then in one transaction: order + items, coupon use (conditional update, so a limited coupon can't be over-used), points redeemed, cart emptied. Returns `{ order, payment }`; `payment` is the Razorpay hand-off for ONLINE (`keyId`, `razorpayOrderId`, `amount` in paise) |
+| GET | /orders | Customer | `?status=active\|past\|all&page=` own orders |
+| GET | /orders/:id | Customer (own) | Detail with tracking steps and timestamps, totals, refunds, `canCancel`, `canPay`, invoice number |
+| POST | /orders/:id/pay | Customer (own) | Razorpay hand-off for an unpaid order (reuses the open Razorpay order) |
+| POST | /orders/:id/payments/verify | Customer (own) | `{ razorpayOrderId, razorpayPaymentId, razorpaySignature }`. HMAC checked with the key secret; idempotent |
+| POST | /orders/:id/cancel | Customer (own) | `{ reason }`. Allowed while PENDING_PAYMENT, PLACED or CONFIRMED. Returns the coupon and points, refunds online payments in full |
+| POST | /orders/:id/reorder | Customer (own) | Puts available items back in the cart at today's prices; returns `{ cart, skipped }` |
+| GET | /orders/:id/invoice.pdf | Customer (own) | GST tax invoice PDF (after delivery / pickup) |
+| GET | /me/notifications | Customer | In-app notifications with unread count; POST `/me/notifications/read` marks all read |
+
+Unpaid online orders are cancelled after `PENDING_PAYMENT_TTL_MINUTES` (default 20) by a background job (Redis lock, so only one API instance runs it).
 
 ### Admin order management (`/admin/orders`)
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | /admin/orders | Staff:orders.view | Search and filter `?q=&status=&from=&to=&fulfillment=&channel=&paymentStatus=` |
-| GET | /admin/orders/:id | Staff:orders.view | Full detail with customer, payments, refunds, history |
-| POST | /admin/orders/:id/status | Staff:orders.update_status | `{ toStatus, note?, version }` (409 on stale version or invalid transition) |
-| POST | /admin/orders/:id/accept | Staff:orders.update_status | Shortcut to ACCEPTED with optional prep ETA |
-| POST | /admin/orders/:id/reject | Staff:orders.cancel | Cancel with reason; triggers refund for paid orders |
-| POST | /admin/orders/:id/assign | Staff:orders.assign | `{ staffId }` |
-| POST | /admin/orders/:id/delivery | Staff:orders.update_status | Delivery partner name/phone |
-| POST | /admin/orders/:id/cod-collected | Staff:orders.update_status | Record COD cash |
-| GET | /admin/orders/:id/kot | Staff:kitchen.view | Kitchen order ticket (print view) |
-| POST | /admin/orders/:id/invoice | Staff:orders.view | Generate / regenerate invoice PDF |
-| GET | /admin/orders/export | Staff:reports.export | CSV / XLSX |
+| GET | /admin/orders | Staff:orders.view | `?q=&status=&fulfillmentType=&paymentStatus=&date=&page=` (branch staff see their branch) |
+| GET | /admin/orders/:id | Staff:orders.view | Full detail with `version`, payments, refunds, status history, customer |
+| PATCH | /admin/orders/:id/status | Staff:orders.update_status (+ orders.cancel to cancel) | `{ status, version, note?, deliveryPartnerName?, deliveryPartnerPhone? }`. 409 `STALE_ORDER` on an old version, 409 `INVALID_TRANSITION` on a skipped step. DELIVERED records COD cash, issues the GST invoice, awards points and the referrer's bonus, and counts sales |
+| POST | /admin/orders/:id/refunds | Staff:orders.refund | `{ amount, reason }`. Partial or full; Razorpay refund for online payments |
+| GET | /admin/orders/:id/invoice.pdf | Staff:orders.view | Invoice PDF |
+| GET/POST/PATCH/DELETE | /admin/coupons | Staff:coupons.manage | Coupons: fixed or percentage, cap, minimum order, product/category scope, first order only, total and per-customer limits, validity window |
+| GET/PATCH | /admin/store | Staff:settings.view / settings.manage | Branch location, delivery on/off, radius, minimum order, free delivery above, pickup lead time |
+| PUT | /admin/store/hours | Staff:settings.manage | Weekly opening hours |
+| POST/DELETE | /admin/store/delivery-rules | Staff:settings.manage | Distance slabs `{ maxDistanceKm, charge, minOrderValue }` |
+| POST/PATCH | /admin/store/slots | Staff:settings.manage | Delivery/pickup time slots with capacity and extra charge |
+
+Planned for later phases: assign to staff, KOT print view, export (Phases 6 to 9).
 
 ## 7. Payments and refunds
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| POST | /payments/razorpay/verify | Customer + Idempotency-Key | `{ orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature }` → order PLACED |
-| POST | /payments/razorpay/retry | Customer | New Razorpay order for a PENDING_PAYMENT order |
-| POST | /webhooks/razorpay | Webhook | `X-Razorpay-Signature` HMAC; events `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed` |
-| POST | /admin/refunds | Staff:orders.refund + Idempotency-Key | `{ orderId | posSaleId, amount, reason, restock }` |
-| GET | /admin/refunds | Staff:orders.refund | List / filter |
-| POST | /admin/refunds/:id/approve | Staff:orders.refund | Approve and execute (Razorpay refund or cash) |
+| POST | /payments/razorpay/webhook | Razorpay | Verified with `RAZORPAY_WEBHOOK_SECRET` over the raw body (`X-Razorpay-Signature`). Each event is stored once by `X-Razorpay-Event-Id`, so retries are harmless. Handles `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`, `refund.failed`. A payment that arrives after the order expired is refunded automatically |
+
+Point the Razorpay dashboard webhook at `https://<api>/api/v1/payments/razorpay/webhook`.
 
 ## 8. Admin catalogue
 

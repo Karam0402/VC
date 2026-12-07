@@ -16,4 +16,15 @@ const tokenStore: TokenStore = {
 
 const apiUrl = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? "http://10.0.2.2:4000/api/v1";
 
-export const api = createApi({ baseUrl: apiUrl, platform: Platform.OS === "ios" ? "IOS" : "ANDROID", tokenStore });
+const CART_KEY = "erp.cartToken";
+
+export const api = createApi({
+  baseUrl: apiUrl,
+  platform: Platform.OS === "ios" ? "IOS" : "ANDROID",
+  tokenStore,
+  // Guest cart token (merged into the account on sign-in).
+  cartTokenStore: {
+    get: () => SecureStore.getItemAsync(CART_KEY),
+    set: (t) => (t ? SecureStore.setItemAsync(CART_KEY, t) : SecureStore.deleteItemAsync(CART_KEY)),
+  },
+});

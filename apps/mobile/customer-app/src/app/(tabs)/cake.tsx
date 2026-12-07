@@ -5,10 +5,11 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { Button, Chip, Empty, Field, Loading, s, SectionTitle } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { errorMessage, useCart } from "@/lib/cart";
 import { apiErrors } from "@/lib/form";
 import { colors, radius } from "@/lib/theme";
 
@@ -42,6 +43,7 @@ export default function CakeBuilder() {
   const [reference, setReference] = useState<{ url: string } | null>(null);
   const [uploadError, setUploadError] = useState<string>();
   const [uploading, setUploading] = useState(false);
+  const { add } = useCart();
 
   useEffect(() => {
     if (params.product) setBaseSlug(params.product);
@@ -143,7 +145,26 @@ export default function CakeBuilder() {
             {quote ? formatPaise(quote.total) : "—"}
           </Text>
         </View>
-        <Button title="Add to cart" disabled />
+        <Button
+          title="Add to cart"
+          loading={add.isPending}
+          disabled={!quote || missing.length > 0 || !base}
+          onPress={() => {
+            const v = base?.variants.find((x) => x.isDefault) ?? base?.variants[0];
+            if (!v || !picked.FLAVOUR || !picked.WEIGHT) return;
+            add.mutate(
+              {
+                variantId: v.id,
+                quantity: 1,
+                cake: { flavourId: picked.FLAVOUR, weightId: picked.WEIGHT, eggPreferenceId: picked.EGG_PREFERENCE, shapeId: picked.SHAPE, designId: picked.DESIGN, messageOnCake: message.trim() || undefined, referenceImageUrl: reference?.url, instructions: instructions.trim() || undefined },
+              },
+              {
+                onSuccess: () => Alert.alert("Added to cart", "Your cake is in the cart.", [{ text: "Keep browsing" }, { text: "View cart", onPress: () => router.push("/cart") }]),
+                onError: (e) => Alert.alert("Couldn't add to cart", errorMessage(e)),
+              },
+            );
+          }}
+        />
       </View>
     </View>
   );
