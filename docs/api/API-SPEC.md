@@ -215,10 +215,10 @@ Point the Razorpay dashboard webhook at `https://<api>/api/v1/payments/razorpay/
 | GET / POST | /admin/categories | Staff:products.view / Staff:categories.manage |
 | PATCH / DELETE | /admin/categories/:id | Staff:categories.manage (delete is soft; blocked if active products exist) |
 | POST | /admin/categories/reorder | Staff:categories.manage `{ ids: [...] }` |
-| GET / POST | /admin/products | Staff:products.view / Staff:products.create |
+| GET / POST | /admin/products | Staff:products.view / Staff:products.create. The list adds `isActive`, `availableOnline`, `availableInPos` and filters by `status` (all/active/inactive) and `categoryId` |
 | GET / PATCH / DELETE | /admin/products/:id | Staff:products.view / products.update / products.delete |
 | POST | /admin/products/:id/toggle | Staff:products.update `{ isActive }` |
-| POST / PATCH / DELETE | /admin/products/:id/variants[/:variantId] | Staff:products.update (price fields need products.price) |
+| POST / PATCH / DELETE | /admin/products/:id/variants[/:variantId] | Staff:products.update (price fields need products.price). Variant, add-on and image calls return only the changed row `{ id, ... }`; reload the product to see the whole thing |
 | POST / PATCH / DELETE | /admin/products/:id/addons[/:addonId] | Staff:products.update |
 | POST | /admin/products/:id/images | Staff:products.update (signed upload → register) |
 | PATCH / DELETE | /admin/products/:id/images/:imageId | Staff:products.update (order, primary, delete) |
@@ -229,15 +229,16 @@ Point the Razorpay dashboard webhook at `https://<api>/api/v1/payments/razorpay/
 | GET / POST / PATCH / DELETE | /admin/coupons[/:id] | Staff:coupons.manage (product and category scopes, limits, first-order) |
 | GET | /admin/coupons/:id/usages | Staff:coupons.manage |
 
-## 9. Customers (admin)
+## 9. Dashboard and customers (admin)
 
 | Method | Path | Access |
 |---|---|---|
-| GET | /admin/customers | Staff:customers.view (`?q=` phone/name/email) |
-| GET | /admin/customers/:id | Staff:customers.view (profile, addresses, order history, total purchases, loyalty) |
-| PATCH | /admin/customers/:id | Staff:customers.manage (notes, status ACTIVE/SUSPENDED/BLOCKED) |
-| POST | /admin/customers/:id/loyalty | Staff:customers.manage (manual adjustment with reason) |
-| POST | /admin/customers | Staff:pos.access (quick create from POS: phone + name) |
+| GET | /admin/dashboard | Staff:dashboard.view (`?from=&to=` IST dates, default last 7 days). Totals and the previous period of the same length, daily series (IST, gaps filled), top products, splits by payment method / channel / fulfilment, live order counts, the queue of orders to handle. Online orders only until POS sales exist (Phase 7) |
+| GET | /admin/customers | Staff:customers.view (`?q=` phone/name/email, `status`, `sort=recent\|spent\|orders`). Each row has orders, amount spent (placed and not cancelled, net of refunds), points, last order |
+| GET | /admin/customers/:id | Staff:customers.view (profile, addresses, last 15 orders, stats, last 20 points entries, referrals) |
+| POST | /admin/customers/:id/loyalty | Staff:customers.manage `{ points, note }`. Negative points never take the balance below zero (422 `LOYALTY_BALANCE`) |
+| PATCH | /admin/customers/:id/status | Staff:customers.manage `{ status: ACTIVE\|BLOCKED, reason }`. Blocking ends every session at once |
+| POST | /admin/customers | Staff:pos.access (quick create from POS: phone + name), Phase 7 |
 
 ## 10. POS (`/pos`)
 
@@ -351,13 +352,12 @@ Every sales report separates **gross sales, discounts, taxes (CGST/SGST/IGST), r
 | GET / POST | /expense-categories | Staff:expenses.manage |
 | GET | /admin/notifications | Staff (own in-app inbox) |
 | POST | /admin/notifications/broadcast | Staff:notifications.manage (push/WhatsApp campaign to segment) |
-| GET / PATCH | /settings/business | Staff:settings.view / settings.manage |
-| GET / PATCH | /settings/branches/:id | Staff:settings.manage (address, geo, radius, minimum order, pickup) |
-| PUT | /settings/branches/:id/hours | Staff:settings.manage |
-| GET / POST / DELETE | /settings/branches/:id/holidays | Staff:settings.manage |
-| GET / PUT | /settings/branches/:id/delivery-rules | Staff:settings.manage |
-| GET / POST / PATCH | /settings/branches/:id/slots | Staff:settings.manage |
-| GET / POST / PATCH | /settings/tax-rates | Staff:settings.manage |
+| GET / PATCH | /admin/settings | Staff:settings.view / settings.manage (name, legal name, GSTIN, PAN, FSSAI, contacts, prices include tax, loyalty rates, referral bonus, COD/online on-off, invoice footer and terms) |
+| GET | /admin/branches | Staff:settings.view (`meta.states` lists the 36 states/UTs; `needsSetup` is true while the state is a placeholder) |
+| PATCH | /admin/branches/:id | Staff:settings.manage (address, state, PIN, phone, GSTIN). The state sets the GST state code; the GSTIN's first two digits must match it |
+| GET / POST / DELETE | /admin/branches/:id/holidays[/:holidayId] | Staff:settings.view / settings.manage (upcoming holidays; optional pre-orders) |
+| GET / PATCH, PUT hours, POST/DELETE delivery-rules, POST/PATCH slots | /admin/store… | Staff:settings.view / settings.manage (see section 5) |
+| GET | /admin/tax-rates | Staff:products.view (for the product form) |
 | GET / PATCH | /settings/invoice, /settings/notifications, /settings/payments | Staff:settings.manage (payment settings never return secrets) |
 | GET / POST | /settings/pos-terminals | Staff:settings.manage |
 | GET | /audit-logs | Staff:audit_logs.view (`?entityType=&entityId=&actorId=&from=&to=`) |

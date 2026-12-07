@@ -113,8 +113,15 @@ export class AdminProductsController {
   @Get()
   @RequirePermissions(PERMISSIONS.PRODUCTS_VIEW)
   @ApiZodQuery(adminProductQuerySchema)
-  list(@Query(new ZodPipe(adminProductQuerySchema)) query: AdminProductQuery) {
-    return this.products.list(query, { admin: true });
+  async list(@Query(new ZodPipe(adminProductQuerySchema)) query: AdminProductQuery) {
+    const page = await this.products.list(query, { admin: true });
+    // The public list shape has no on/off flags; staff need them to manage the menu.
+    const flags = await this.prisma.product.findMany({
+      where: { id: { in: page.data.map((p) => p.id) } },
+      select: { id: true, isActive: true, availableOnline: true, availableInPos: true },
+    });
+    const byId = new Map(flags.map((f) => [f.id, f]));
+    return { ...page, data: page.data.map((p) => ({ ...p, isActive: byId.get(p.id)?.isActive ?? false, availableOnline: byId.get(p.id)?.availableOnline ?? false, availableInPos: byId.get(p.id)?.availableInPos ?? false })) };
   }
 
   @Get(":id")

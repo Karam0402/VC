@@ -125,11 +125,11 @@ export default function Overview() {
               </div>
               <div>
                 <h2 className="mb-2 text-sm font-semibold">Delivery or pickup</h2>
-                <SplitBar parts={d.byFulfillment.map((x) => ({ name: x.key === "PICKUP" ? "Pickup" : "Delivery", value: x.orders }))} format={(n) => `${n} orders`} />
+                <SplitBar parts={d.byFulfillment.map((x) => ({ name: x.key === "PICKUP" ? "Pickup" : "Delivery", value: x.orders }))} format={(n) => `${n} order${n === 1 ? "" : "s"}`} />
               </div>
               <div>
                 <h2 className="mb-2 text-sm font-semibold">Where orders come from</h2>
-                <SplitBar parts={d.byChannel.map((x) => ({ name: CHANNEL[x.key] ?? x.key, value: x.orders }))} format={(n) => `${n} orders`} />
+                <SplitBar parts={d.byChannel.map((x) => ({ name: CHANNEL[x.key] ?? x.key, value: x.orders }))} format={(n) => `${n} order${n === 1 ? "" : "s"}`} />
               </div>
             </section>
             <section className="card p-4">

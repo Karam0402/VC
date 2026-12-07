@@ -8,7 +8,7 @@ function tick(date: string, days: number) {
 }
 
 function niceMax(v: number) {
-  if (v <= 0) return 1;
+  if (v <= 2) return 2; // keeps the half-way gridline a whole number for counts
   const p = 10 ** Math.floor(Math.log10(v));
   const n = v / p;
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;

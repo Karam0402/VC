@@ -2,7 +2,7 @@
 
 Omnichannel business management system for a food and bakery business in India: physical shop POS, online food and bakery ordering, home delivery, pickup, custom cakes, bakery production, kitchen display, inventory and purchasing, staff and reports. One backend and one database serve the customer web app, the Android/iOS app and the admin/staff dashboard.
 
-**Status:** Phases 1 to 5 of 11 are done (architecture and database; authentication, roles and API foundation; products and categories; customer website and mobile app; cart, checkout, payments and orders). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phases 1 to 6 of 11 are done (architecture and database; authentication, roles and API foundation; products and categories; customer website and mobile app; cart, checkout, payments and orders; admin dashboard). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -19,6 +19,7 @@ Omnichannel business management system for a food and bakery business in India: 
 | [Phase 3 report](docs/PHASE-3-REPORT.md) | Products and categories: delivered, tests, pending |
 | [Phase 4 report](docs/PHASE-4-REPORT.md) | Customer website and mobile app: delivered, tests, pending |
 | [Phase 5 report](docs/PHASE-5-REPORT.md) | Cart, checkout, Razorpay, orders, invoices: delivered, tests, pending |
+| [Phase 6 report](docs/PHASE-6-REPORT.md) | Admin dashboard: delivered, tests, pending |
 
 ## Monorepo layout
 

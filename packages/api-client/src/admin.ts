@@ -118,7 +118,7 @@ export interface Coupon {
   expiresAt: string;
   isActive: boolean;
 }
-export type CouponInput = Omit<Coupon, "id" | "usedCount" | "description" | "maxDiscount"> & { description?: string | null; maxDiscount?: string | null };
+export type CouponInput = Omit<Coupon, "id" | "usedCount" | "description" | "maxDiscount" | "usageLimitTotal"> & { description?: string | null; maxDiscount?: string | null; usageLimitTotal?: number | null };
 
 export interface StoreSettings {
   branchId: string;
@@ -193,7 +193,11 @@ export interface Role {
   permissions: string[];
 }
 
-export type AdminProduct = ProductDetail & {
+export type AdminBanner = Banner & { isActive: boolean };
+
+export type AdminProduct = Omit<ProductDetail, "variants" | "images"> & {
+  kitchenStation: "FOOD_KITCHEN" | "BAKERY" | "BEVERAGE" | "NONE";
+  availabilityRules: Array<{ dayOfWeek: number | null; isAvailable: boolean; availableFrom: string | null; availableTo: string | null; dailyLimit: number | null; outOfStockUntil: string | null; branchId: string }>;
   isActive: boolean;
   availableOnline: boolean;
   availableInPos: boolean;
@@ -220,21 +224,23 @@ export function createAdminApi(http: HttpClient) {
     },
 
     products: {
-      list: (query: Q = {}) => get<Paged<ProductListItem & { isActive?: boolean }>>("/admin/products", query),
+      list: (query: Q = {}) => get<Paged<ProductListItem & { isActive: boolean; availableOnline: boolean; availableInPos: boolean }>>("/admin/products", query),
       get: (id: string) => unwrap(get<Data<AdminProduct>>(`/admin/products/${id}`)),
       create: (body: unknown) => send<AdminProduct>("POST", "/admin/products", body),
       update: (id: string, body: unknown) => send<AdminProduct>("PATCH", `/admin/products/${id}`, body),
       toggle: (id: string, isActive: boolean) => send<{ id: string; isActive: boolean }>("POST", `/admin/products/${id}/toggle`, { isActive }),
       remove: (id: string) => http.request<void>(`/admin/products/${id}`, { method: "DELETE" }),
-      addVariant: (id: string, body: unknown) => send<AdminProduct>("POST", `/admin/products/${id}/variants`, body),
-      updateVariant: (id: string, variantId: string, body: unknown) => send<AdminProduct>("PATCH", `/admin/products/${id}/variants/${variantId}`, body),
+      addVariant: (id: string, body: unknown) => send<{ id: string }>("POST", `/admin/products/${id}/variants`, body),
+      updateVariant: (id: string, variantId: string, body: unknown) => send<{ id: string }>("PATCH", `/admin/products/${id}/variants/${variantId}`, body),
       removeVariant: (id: string, variantId: string) => http.request<void>(`/admin/products/${id}/variants/${variantId}`, { method: "DELETE" }),
-      addAddon: (id: string, body: unknown) => send<AdminProduct>("POST", `/admin/products/${id}/addons`, body),
-      updateAddon: (id: string, addonId: string, body: unknown) => send<AdminProduct>("PATCH", `/admin/products/${id}/addons/${addonId}`, body),
+      addAddon: (id: string, body: unknown) => send<{ id: string }>("POST", `/admin/products/${id}/addons`, body),
+      updateAddon: (id: string, addonId: string, body: unknown) => send<{ id: string }>("PATCH", `/admin/products/${id}/addons/${addonId}`, body),
       removeAddon: (id: string, addonId: string) => http.request<void>(`/admin/products/${id}/addons/${addonId}`, { method: "DELETE" }),
-      addImage: (id: string, body: { url: string; storageKey: string; altText?: string | null; isPrimary?: boolean }) => send<AdminProduct>("POST", `/admin/products/${id}/images`, body),
-      updateImage: (id: string, imageId: string, body: unknown) => send<AdminProduct>("PATCH", `/admin/products/${id}/images/${imageId}`, body),
+      addImage: (id: string, body: { url: string; storageKey: string; altText?: string | null; isPrimary?: boolean }) => send<{ id: string }>("POST", `/admin/products/${id}/images`, body),
+      updateImage: (id: string, imageId: string, body: unknown) => send<{ id: string }>("PATCH", `/admin/products/${id}/images/${imageId}`, body),
       removeImage: (id: string, imageId: string) => http.request<void>(`/admin/products/${id}/images/${imageId}`, { method: "DELETE" }),
+      setAvailability: (id: string, body: { outOfStockUntil?: string | null; rules: Array<{ dayOfWeek: number | null; isAvailable: boolean; availableFrom?: string | null; availableTo?: string | null; dailyLimit?: number | null }> }) =>
+        send<unknown>("PUT", `/admin/products/${id}/availability`, body),
       taxRates: () => unwrap(get<Data<Array<{ id: string; name: string; rate: string }>>>("/admin/tax-rates")),
     },
 
@@ -242,6 +248,7 @@ export function createAdminApi(http: HttpClient) {
       tree: () => unwrap(get<Data<CategoryNode[]>>("/admin/categories")),
       create: (body: unknown) => send<CategoryNode>("POST", "/admin/categories", body),
       update: (id: string, body: unknown) => send<CategoryNode>("PATCH", `/admin/categories/${id}`, body),
+      remove: (id: string) => http.request<void>(`/admin/categories/${id}`, { method: "DELETE" }),
     },
 
     cakeOptions: {
@@ -252,9 +259,9 @@ export function createAdminApi(http: HttpClient) {
     },
 
     banners: {
-      list: () => unwrap(get<Data<Banner[]>>("/admin/banners")),
-      create: (body: unknown) => send<Banner>("POST", "/admin/banners", body),
-      update: (id: string, body: unknown) => send<Banner>("PATCH", `/admin/banners/${id}`, body),
+      list: () => unwrap(get<Data<AdminBanner[]>>("/admin/banners")),
+      create: (body: unknown) => send<AdminBanner>("POST", "/admin/banners", body),
+      update: (id: string, body: unknown) => send<AdminBanner>("PATCH", `/admin/banners/${id}`, body),
       remove: (id: string) => http.request<void>(`/admin/banners/${id}`, { method: "DELETE" }),
     },
 

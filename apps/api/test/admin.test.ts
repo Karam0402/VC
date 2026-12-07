@@ -163,3 +163,25 @@ describe("business settings and branches", () => {
     expect(r.body.data.map((x: { name: string }) => x.name)).toContain("GST 5%");
   });
 });
+
+describe("product list for staff", () => {
+  it("includes the on/off and channel flags, and filters by them", async () => {
+    const cat = await t.http.post("/api/v1/admin/categories").set(bearer(owner)).send({ name: `Flags ${uniq()}`, catalogType: "BAKERY" }).expect(201);
+    const make = (name: string, extra: Record<string, unknown>) =>
+      t.http
+        .post("/api/v1/admin/products")
+        .set(bearer(owner))
+        .send({ categoryId: cat.body.data.id, name, variants: [{ name: "Box", sku: `F-${uniq()}`.toUpperCase(), mrp: "100.00", sellingPrice: "100.00" }], ...extra })
+        .expect(201);
+    await make("Counter Only Bun", { availableOnline: false });
+    await make("Hidden Tart", { isActive: false });
+
+    const all = await t.http.get("/api/v1/admin/products").query({ categoryId: cat.body.data.id, sort: "name" }).set(bearer(owner)).expect(200);
+    expect(all.body.data.map((p: { name: string; isActive: boolean; availableOnline: boolean; availableInPos: boolean }) => [p.name, p.isActive, p.availableOnline, p.availableInPos])).toEqual([
+      ["Counter Only Bun", true, false, true],
+      ["Hidden Tart", false, true, true],
+    ]);
+    const off = await t.http.get("/api/v1/admin/products").query({ categoryId: cat.body.data.id, status: "inactive" }).set(bearer(owner)).expect(200);
+    expect(off.body.data.map((p: { name: string }) => p.name)).toEqual(["Hidden Tart"]);
+  });
+});
