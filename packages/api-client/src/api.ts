@@ -11,6 +11,7 @@ import type {
   verifyOtpSchema,
   changePasswordSchema,
   resetPasswordSchema,
+  uploadSignSchema,
 } from "@erp/validation";
 import { HttpClient, type ClientOptions } from "./client";
 import type {
@@ -33,6 +34,14 @@ import type {
   CatalogType,
   Banner,
 } from "./types";
+
+export interface UploadTicket {
+  uploadUrl: string;
+  fields: Record<string, string | number>;
+  storageKey: string;
+  expiresAt: string;
+  maxBytes: number;
+}
 
 type In<S extends z.ZodType> = z.input<S>;
 type Data<T> = { data: T };
@@ -92,6 +101,25 @@ export function createApi(options: ClientOptions) {
       referral: () => unwrap(get<Data<ReferralInfo>>("/me/referral")),
       registerDevice: (token: string, platform: Platform) => http.request<void>("/me/devices", { method: "POST", body: { token, platform } }),
       removeDevice: (token: string) => http.request<void>(`/me/devices/${encodeURIComponent(token)}`, { method: "DELETE" }),
+    },
+
+    uploads: {
+      sign: (body: In<typeof uploadSignSchema>) => unwrap(http.request<Data<UploadTicket>>("/uploads/sign", { method: "POST", body })),
+      /**
+       * Sign, then send the file straight to Cloudinary (it never passes through our API).
+       * `file` is a browser File/Blob, or on React Native a { uri, name, type } object.
+       */
+      upload: async (file: Blob | { uri: string; name: string; type: string }, purpose: In<typeof uploadSignSchema>["purpose"], sizeBytes: number) => {
+        const contentType = (file as { type: string }).type as In<typeof uploadSignSchema>["contentType"];
+        const ticket = (await http.request<Data<UploadTicket>>("/uploads/sign", { method: "POST", body: { purpose, contentType, sizeBytes } })).data;
+        const form = new FormData();
+        for (const [k, v] of Object.entries(ticket.fields)) form.append(k, String(v));
+        form.append("file", file as Blob);
+        const res = await (options.fetch ?? globalThis.fetch)(ticket.uploadUrl, { method: "POST", body: form });
+        if (!res.ok) throw new Error("Image upload failed. Please try again.");
+        const json = (await res.json()) as { secure_url: string };
+        return { url: json.secure_url, storageKey: ticket.storageKey };
+      },
     },
 
     catalog: {
