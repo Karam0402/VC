@@ -46,6 +46,9 @@
 @utility btn-outline {
   @apply btn border border-stone-300 bg-white text-stone-800 hover:border-brand-400 hover:text-brand-700;
 }
+@utility btn-danger {
+  @apply btn bg-red-700 text-white hover:bg-red-800;
+}
 @utility btn-ghost {
   @apply btn text-stone-700 hover:bg-stone-100;
 }

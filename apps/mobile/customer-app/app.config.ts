@@ -36,6 +36,10 @@ const config: ExpoConfig = {
     ["expo-splash-screen", { backgroundColor: "#FFF8EB" }],
   ],
   experiments: { typedRoutes: false },
+  // EAS Update: JavaScript-only fixes reach installed apps without a store review. A new native
+  // build is needed (and the version bumped) whenever native code or permissions change.
+  runtimeVersion: { policy: "appVersion" },
+  ...(process.env.EAS_PROJECT_ID ? { updates: { url: `https://u.expo.dev/${process.env.EAS_PROJECT_ID}` } } : {}),
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "http://10.0.2.2:4000/api/v1",
     ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),

@@ -2,7 +2,8 @@ import { formatPhone } from "@erp/api-client";
 import { updateProfileSchema } from "@erp/validation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ScrollView, Switch, Text, View } from "react-native";
+import { Alert, ScrollView, Switch, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Button, Field, FormError, Loading, s } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -25,6 +26,32 @@ export default function Profile() {
   }, [p]);
   if (!p) return <Loading />;
   const set = (k: keyof typeof f) => (t: string) => (setSaved(false), setF({ ...f, [k]: t }));
+
+  /** Required by both app stores: the customer can delete their account from inside the app. */
+  function confirmDelete() {
+    Alert.alert(
+      "Delete your account?",
+      "Your name, phone, email, addresses, wishlist and reward points are erased and you are signed out. Past orders and invoices are kept without your contact details, because GST law requires it. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await api.me.deleteAccount();
+              await api.http.clearSession();
+              qc.clear();
+              await reload();
+              router.replace("/");
+            } catch {
+              Alert.alert("Couldn't delete the account", "Please try again in a minute.");
+            }
+          },
+        },
+      ],
+    );
+  }
 
   /** Offers are switched on or off straight away; no need to press Save. */
   async function toggleOffers(on: boolean) {
@@ -75,6 +102,9 @@ export default function Profile() {
         <Switch testID="offers-switch" value={offers ?? p.promoOptIn} onValueChange={toggleOffers} accessibilityLabel="Offers and new arrivals" />
       </View>
       <FormError message={offersError} />
+      <View style={{ marginTop: 24 }}>
+        <Button testID="delete-account" title="Delete my account" variant="ghost" onPress={confirmDelete} />
+      </View>
     </ScrollView>
   );
 }

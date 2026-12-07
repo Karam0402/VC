@@ -126,6 +126,8 @@ export function createApi(options: ClientOptions & { cartTokenStore?: CartTokenS
       updateAddress: (id: string, body: In<typeof updateAddressSchema>) => unwrap(http.request<Data<Address>>(`/me/addresses/${id}`, { method: "PATCH", body })),
       setDefaultAddress: (id: string) => unwrap(http.request<Data<Address>>(`/me/addresses/${id}/default`, { method: "POST" })),
       deleteAddress: (id: string) => http.request<void>(`/me/addresses/${id}`, { method: "DELETE" }),
+      /** Erases the customer's personal details and signs out everywhere. Past orders are kept for GST. */
+      deleteAccount: () => http.request<void>("/me", { method: "DELETE", body: { confirm: "DELETE" } }),
       wishlist: () => unwrap(get<Data<WishlistItem[]>>("/me/wishlist")),
       addToWishlist: (productId: string) => http.request<void>(`/me/wishlist/${productId}`, { method: "PUT" }),
       removeFromWishlist: (productId: string) => http.request<void>(`/me/wishlist/${productId}`, { method: "DELETE" }),

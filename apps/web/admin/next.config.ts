@@ -1,9 +1,13 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // Self-contained server for the Docker image (infrastructure/docker/web.Dockerfile).
+  output: "standalone",
+  outputFileTracingRoot: path.join(import.meta.dirname, "../../.."),
   poweredByHeader: false,
   transpilePackages: ["@erp/api-client", "@erp/shared-types", "@erp/ui", "@erp/validation"],
   // Same-origin /api/v1 keeps the refresh cookie first-party and no API address in the browser.

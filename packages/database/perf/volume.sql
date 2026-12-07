@@ -80,6 +80,10 @@ INSERT INTO stock_movements (id, branch_id, inventory_item_id, type, quantity, b
 SELECT gen_random_uuid(), s.branch_id, ii.id, 'SALE_POS', -li.quantity, 0, ii.average_cost, 'POS_SALE', s.id, 'perf-mv:' || li.id, s.completed_at
 FROM pos_sale_items li JOIN pos_sales s ON s.id = li.pos_sale_id JOIN inventory_items ii ON ii.product_variant_id = li.product_variant_id
 WHERE s.idempotency_key LIKE 'perf-pos:%';
+-- Matching opening stock a year ago, so stock levels (none yet) still equal the sum of movements.
+INSERT INTO stock_movements (id, branch_id, inventory_item_id, type, quantity, balance_after, unit_cost, reference_type, reference_id, idempotency_key, created_at)
+SELECT gen_random_uuid(), m.branch_id, m.inventory_item_id, 'ADJUSTMENT_IN', -sum(m.quantity), 0, max(m.unit_cost), 'ADJUSTMENT', NULL, 'perf-open:' || m.inventory_item_id, now() - interval '366 days'
+FROM stock_movements m WHERE m.idempotency_key LIKE 'perf-mv:%' GROUP BY m.branch_id, m.inventory_item_id;
 
 -- Inbox: 3 order updates per online order.
 INSERT INTO notifications (id, user_id, channel, type, title, body, data, status, created_at, read_at)

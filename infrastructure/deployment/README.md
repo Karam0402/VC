@@ -1,18 +1,12 @@
-# Deployment (planned for Phase 11)
+# Deployment
 
-Target layout for production, recorded now so earlier phases stay compatible with it.
-
-| Component | Plan |
+| What | Where |
 |---|---|
-| API + workers | Docker image built in CI, run as 2+ containers behind an HTTPS load balancer (AWS ECS Fargate / Render / Railway, Mumbai region) |
-| Web apps | Vercel or the same container platform; customer site on the main domain, admin on `admin.` subdomain |
-| Database | Managed PostgreSQL 16 with automated daily snapshots, point-in-time recovery, encryption at rest |
-| Redis | Managed Redis 7 (TLS) |
-| Media | Cloudinary or S3 + CloudFront |
-| Mobile | Expo EAS Build and Submit to Play Store and App Store; EAS Update for OTA JS fixes |
-| Secrets | Platform secret manager (AWS Secrets Manager / Doppler); never in git or client bundles |
-| Monitoring | Sentry (API, web, mobile), uptime checks on `/health/ready`, log aggregation, alerting on 5xx rate and queue backlog |
+| Container images (API, migrations, website, admin) | `infrastructure/docker/api.Dockerfile`, `infrastructure/docker/web.Dockerfile` |
+| AWS infrastructure (Mumbai) and go-live setup | `infrastructure/aws/README.md` |
+| Deploy pipeline (staging on merge, production on approval) | `.github/workflows/deploy.yml` |
+| Backup and restore drill scripts | `infrastructure/scripts/` |
+| Runbooks: deploy, rollback, restore, incidents | `docs/runbooks/RUNBOOKS.md` |
+| Mobile app store release | `docs/release/APP-STORE-RELEASE.md` |
 
-Release order: build images → `prisma migrate deploy` → roll API → roll web. Migrations must stay backward compatible with the previous API version (expand, then contract).
-
-Backups: managed snapshots daily + weekly `pg_dump -Fc` to separate storage; monthly restore drill on staging.
+Release order: build images → `prisma migrate deploy` (one-off task) → roll API → roll websites. Migrations must work with the previous API version too (add first, remove in a later release).

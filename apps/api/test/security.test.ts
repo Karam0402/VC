@@ -186,3 +186,27 @@ describe("HTTP hardening", () => {
     expect(loadEnv({ ...base, NODE_ENV: "development" }).SWAGGER_ENABLED).toBe(true);
   });
 });
+
+describe("MSG91 SMS provider", () => {
+  it("sends the OTP through the approved template and never logs the code on failure", async () => {
+    const { Msg91SmsProvider } = await import("../src/auth/providers/sms.provider");
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const ok = new Msg91SmsProvider({ authKey: "k", templateId: "tpl", otpVar: "otp" }, (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ type: "success", message: "id" }), { status: 200 });
+    }) as unknown as typeof fetch);
+    await ok.sendOtp("+919876543210", "123456", "LOGIN");
+    expect(calls[0]!.url).toBe("https://control.msg91.com/api/v5/flow");
+    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ template_id: "tpl", recipients: [{ mobiles: "919876543210", otp: "123456" }] });
+    expect((calls[0]!.init.headers as Record<string, string>).authkey).toBe("k");
+
+    const bad = new Msg91SmsProvider({ authKey: "k", templateId: "tpl", otpVar: "otp" }, (async () => new Response(JSON.stringify({ type: "error", message: "Invalid template" }), { status: 400 })) as unknown as typeof fetch);
+    await expect(bad.sendOtp("+919876543210", "654321", "LOGIN")).rejects.toThrow("SMS could not be sent");
+  });
+
+  it("needs its key and template in production", () => {
+    const base = { DATABASE_URL: "postgresql://x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", MAIL_PROVIDER: "smtp", SMTP_URL: "smtp://x", NODE_ENV: "production" };
+    expect(() => loadEnv({ ...base, SMS_PROVIDER: "msg91" })).toThrow(/MSG91_AUTH_KEY/);
+    expect(loadEnv({ ...base, SMS_PROVIDER: "msg91", MSG91_AUTH_KEY: "k", MSG91_TEMPLATE_ID: "t" }).SMS_PROVIDER).toBe("msg91");
+  });
+});

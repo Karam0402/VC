@@ -63,6 +63,57 @@ export default function SecurityPage() {
           Sign out of all devices
         </button>
       </div>
+      {user?.type === "CUSTOMER" ? <DeleteAccount /> : null}
     </div>
+  );
+}
+
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section className="card space-y-3 border-red-200 p-6" aria-labelledby="delete-title">
+      <h2 id="delete-title" className="font-semibold text-red-800">
+        Delete my account
+      </h2>
+      <p className="text-sm text-stone-600">
+        Your name, phone, email, addresses, wishlist and reward points are erased and you are signed out everywhere. Past orders and invoices are kept without your contact details, because GST law requires it. This can&apos;t be undone.
+      </p>
+      {!open ? (
+        <button type="button" className="btn-outline border-red-300 text-red-700" onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            try {
+              await api.me.deleteAccount();
+              await api.http.clearSession();
+              window.location.href = "/?deleted=1";
+            } catch {
+              setError("Couldn't delete the account just now. Please try again.");
+              setBusy(false);
+            }
+          }}
+        >
+          <Field id="confirm-delete" label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          {error ? <FormError message={error} /> : null}
+          <div className="flex gap-2">
+            <button className="btn-danger" disabled={typed !== "DELETE" || busy}>
+              {busy ? "Deleting…" : "Delete my account"}
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => (setOpen(false), setTyped(""))}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

@@ -3,6 +3,7 @@ import { Prisma } from "@erp/database";
 import { PERMISSIONS, type PermissionCode } from "@erp/shared-types";
 import { MAIL_PROVIDER, type MailProvider } from "../auth/providers/mail.provider";
 import { PrismaService } from "../common/prisma.service";
+import { RedisService } from "../common/redis";
 import { ENV, type Env } from "../config/env";
 import { istDate, istStartOfDay } from "../commerce/time";
 import { ReportsService } from "../reports/reports.service";
@@ -42,12 +43,20 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
     @Inject(MAIL_PROVIDER) private readonly mail: MailProvider,
     private readonly prisma: PrismaService,
     private readonly reports: ReportsService,
+    private readonly redis: RedisService,
   ) {}
 
   onModuleInit() {
     if (!this.env.JOBS_ENABLED) return;
-    this.timer = setInterval(() => void this.run().catch((e) => this.logger.error(`Alert run failed: ${(e as Error).message}`)), 5 * 60_000);
+    this.timer = setInterval(() => void this.scheduled().catch((e) => this.logger.error(`Alert run failed: ${(e as Error).message}`)), 5 * 60_000);
     this.timer.unref();
+  }
+
+  /** With several API containers, only the one that takes the lock runs the alerts this time. */
+  private async scheduled(): Promise<void> {
+    const lock = await this.redis.set("lock:jobs:alerts", "1", "EX", 240, "NX");
+    if (lock !== "OK") return;
+    await this.run();
   }
 
   onModuleDestroy() {

@@ -3,6 +3,7 @@ import { formatDateTime, type MyDay } from "@erp/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useAuth } from "@/components/auth";
+import { ChangePassword } from "@/components/people/change-password";
 import { Empty, ErrorText, PageHeader, Pill, Skeleton } from "@/components/ui";
 import { ATTENDANCE_LABEL, dayLabel, hours, myDay, PRIORITY_LABEL } from "@/lib/people";
 
@@ -22,6 +23,9 @@ export default function MyDayPage() {
       <>
         <PageHeader title="My day" />
         <Empty>Your account has no staff profile, so there's no roster or attendance for you. Ask the owner to add you under Staff.</Empty>
+        <div className="mt-8 border-t border-stone-200 pt-4">
+          <ChangePassword />
+        </div>
       </>
     );
 
@@ -145,6 +149,9 @@ export default function MyDayPage() {
           </section>
         </div>
       )}
+      <div className="mt-8 border-t border-stone-200 pt-4">
+        <ChangePassword />
+      </div>
     </>
   );
 }

@@ -113,3 +113,29 @@ test("wishlist, recently viewed and referral code", async ({ page }) => {
   const profile = await apiCall<{ data: { referralCode: string } }>("/me", { token: me.data.accessToken });
   expect(code).toBe(profile.data.referralCode);
 });
+
+test("customer deletes their account and can't sign in with it again", async ({ page }) => {
+  const c = await createCustomer();
+  await page.goto("/login");
+  await page.getByRole("tab", { name: "Email" }).click();
+  await page.getByLabel("Email").fill(c.email);
+  await page.getByLabel("Password").fill(c.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("account-link")).toBeVisible();
+
+  await page.goto("/account/security");
+  await page.getByRole("button", { name: "Delete my account…" }).click();
+  const confirm = page.getByRole("button", { name: "Delete my account", exact: true });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await confirm.click();
+  await expect(page).toHaveURL(/\/\?deleted=1/);
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+
+  await page.goto("/login");
+  await page.getByRole("tab", { name: "Email" }).click();
+  await page.getByLabel("Email").fill(c.email);
+  await page.getByLabel("Password").fill(c.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+});

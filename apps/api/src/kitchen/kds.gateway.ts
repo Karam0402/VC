@@ -1,11 +1,13 @@
-import { Logger } from "@nestjs/common";
+import { Logger, type OnApplicationShutdown } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { type OnGatewayConnection, type OnGatewayInit, WebSocketGateway } from "@nestjs/websockets";
 import { PERMISSIONS } from "@erp/shared-types";
+import { createAdapter } from "@socket.io/redis-adapter";
 import type { Namespace, Socket } from "socket.io";
 import type { AccessTokenClaims } from "../auth/auth-context";
 import { AuthStateService } from "../auth/auth-state.service";
 import { PrismaService } from "../common/prisma.service";
+import { RedisService } from "../common/redis";
 import { KitchenService } from "./kitchen.service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,19 +17,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The client sends its access token in the handshake; only staff who can see the kitchen join their branch's room.
  */
 @WebSocketGateway({ namespace: "/kds", path: "/api/v1/realtime", addTrailingSlash: false, cors: { origin: (process.env.CORS_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean), credentials: true } })
-export class KdsGateway implements OnGatewayInit<Namespace>, OnGatewayConnection<Socket> {
+export class KdsGateway implements OnGatewayInit<Namespace>, OnGatewayConnection<Socket>, OnApplicationShutdown {
   private readonly logger = new Logger("KdsGateway");
+  private readonly pubsub: RedisService[] = [];
 
   constructor(
     private readonly jwt: JwtService,
     private readonly authState: AuthStateService,
     private readonly prisma: PrismaService,
     private readonly kitchen: KitchenService,
+    private readonly redis: RedisService,
   ) {}
 
   afterInit(server: Namespace) {
+    // With several API containers, a ticket change on one must reach screens connected to another:
+    // events are shared through Redis.
+    const pub = this.redis.duplicate();
+    const sub = this.redis.duplicate();
+    this.pubsub.push(pub as RedisService, sub as RedisService);
+    server.server.adapter(createAdapter(pub, sub));
     this.kitchen.attach(server);
   }
+
+  /** After the socket server has closed (which unsubscribes through these connections). */
+  async onApplicationShutdown() {
+    await Promise.all(this.pubsub.map((c) => c.quit().catch(() => undefined)));
+  }
+
 
   async handleConnection(client: Socket) {
     try {

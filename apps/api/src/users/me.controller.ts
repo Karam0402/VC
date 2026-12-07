@@ -1,7 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { z } from "zod";
 import { addressSchema, type AddressInput, updateAddressSchema, updateProfileSchema, type UpdateProfileInput } from "@erp/validation";
 import { toPublicUser } from "../auth/auth.service";
+import { TokenService } from "../auth/token.service";
+import { AuditService } from "../common/audit.service";
 import type { AuthContext } from "../auth/auth-context";
 import { CurrentUser } from "../common/decorators";
 import { AppException } from "../common/errors";
@@ -10,12 +13,48 @@ import { ZodPipe } from "../common/zod.pipe";
 import { ApiZodBody } from "../common/zod-swagger";
 
 const MAX_ADDRESSES = 20;
+const deleteAccountSchema = z.object({ confirm: z.literal("DELETE", { error: "Type DELETE to confirm" }) });
 
 /** The signed-in user's own profile and saved addresses (customers and staff). */
 @ApiTags("me")
 @Controller("me")
 export class MeController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Delete my account (required by Google Play and the App Store, and the DPDP Act). Personal
+   * details are erased and every session is signed out. Orders and bills stay, without the
+   * person's contact details, because GST law requires invoices to be kept for 6 years.
+   * Staff accounts are closed by a manager instead.
+   */
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteAccount(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(deleteAccountSchema)) _body: { confirm: "DELETE" }) {
+    if (auth.type !== "CUSTOMER") throw AppException.forbidden("Staff accounts are closed by a manager in Staff.", "STAFF_ACCOUNT");
+    const userId = auth.userId;
+    await this.prisma.$transaction(async (tx) => {
+      const usedAddresses = new Set((await tx.order.findMany({ where: { customerId: userId, addressId: { not: null } }, select: { addressId: true }, distinct: ["addressId"] })).map((o) => o.addressId!));
+      await tx.customerAddress.deleteMany({ where: { userId, id: { notIn: [...usedAddresses] } } });
+      // Addresses on past orders keep the row (the order points at it) but lose the person's details.
+      await tx.customerAddress.updateMany({ where: { userId }, data: { recipientName: "Deleted", phone: "+910000000000", addressLine2: null, landmark: null, latitude: null, longitude: null, googlePlaceId: null, isDefault: false, deletedAt: new Date() } });
+      await tx.deviceToken.deleteMany({ where: { userId } });
+      await tx.wishlistItem.deleteMany({ where: { userId } });
+      await tx.cart.deleteMany({ where: { userId } });
+      await tx.authIdentity.deleteMany({ where: { userId } });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.user.update({
+        where: { id: userId },
+        data: { fullName: null, email: null, emailVerifiedAt: null, phone: null, phoneVerifiedAt: null, passwordHash: null, avatarUrl: null, dateOfBirth: null, anniversaryDate: null, referralCode: null, adminNotes: null, promoOptIn: false, deletedAt: new Date() },
+      });
+    });
+    await this.tokens.revokeAll(userId);
+    await this.audit.log({ actorId: userId, action: "me.delete_account", entityType: "user", entityId: userId });
+  }
 
   @Get()
   async profile(@CurrentUser() auth: AuthContext) {

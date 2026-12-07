@@ -122,3 +122,19 @@ test("turn off an alert and announce a new cake to customers", async ({ page }) 
   await expect(page.getByRole("status")).toContainText("Sent to");
   await expect(page.getByTestId("broadcast-row").first()).toContainText("Plum cakes are here");
 });
+
+test("a staff member changes their own password from My day", async ({ page }) => {
+  await signIn(page, BAKER.email, BAKER.password);
+  await page.goto("/my-day");
+  await page.getByRole("button", { name: "Change my password" }).click();
+  await page.getByLabel("Current password").fill("wrong-Password1");
+  await page.getByLabel("New password").fill("Fresh2Loaves");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await page.getByLabel("Current password").fill(BAKER.password);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByRole("status")).toContainText("Password changed");
+  await signOut(page);
+  await signIn(page, BAKER.email, "Fresh2Loaves");
+  await expect(page.getByTestId("staff-name")).toBeVisible();
+});

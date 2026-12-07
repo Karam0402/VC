@@ -55,7 +55,13 @@ export class OtpService {
       }),
     ]);
     await this.redis.set(`otp:cooldown:${target}`, "1", "EX", RESEND_COOLDOWN_SECONDS);
-    await this.sms.sendOtp(target, code, purpose);
+    try {
+      await this.sms.sendOtp(target, code, purpose);
+    } catch {
+      // Let the customer try again straight away instead of waiting out the cooldown.
+      await this.redis.del(`otp:cooldown:${target}`);
+      throw new AppException("SMS_FAILED", "We couldn't send the code just now. Please try again in a minute.", 503);
+    }
     return { expiresIn: this.env.OTP_TTL_SECONDS, resendIn: RESEND_COOLDOWN_SECONDS };
   }
 

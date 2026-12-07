@@ -34,7 +34,11 @@ export const envSchema = z.object({
 
   // Real providers are plugged in once the business picks a DLT-registered SMS
   // gateway and an email service (see docs/ROADMAP.md). Console is dev/test only.
-  SMS_PROVIDER: z.enum(["console"]).default("console"),
+  SMS_PROVIDER: z.enum(["console", "msg91"]).default("console"),
+  MSG91_AUTH_KEY: z.string().optional(),
+  MSG91_TEMPLATE_ID: z.string().optional(), // DLT-approved OTP template (flow) id
+  MSG91_OTP_VAR: z.string().default("otp"), // the template's variable that holds the code
+  MSG91_SENDER: z.string().optional(), // 6-letter DLT sender id, if the template doesn't fix one
   MAIL_PROVIDER: z.enum(["console", "smtp"]).default("console"),
   SMTP_URL: z.string().optional(), // smtps://user:password@smtp.example.com:465 (any SMTP service: SES, Zoho, Gmail Workspace…)
   MAIL_FROM: z.string().default("Food & Bakery ERP <no-reply@localhost>"),
@@ -66,7 +70,9 @@ export const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
+  // An empty value means "not set" (secret stores often hold "" for keys not filled in yet).
+  const source = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== "")) as NodeJS.ProcessEnv;
   const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
@@ -79,6 +85,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.SMS_PROVIDER === "console" || env.MAIL_PROVIDER === "console") {
       throw new Error("Console SMS/mail providers log OTPs and reset links and are not allowed in production");
     }
+    if (env.SMS_PROVIDER === "msg91" && (!env.MSG91_AUTH_KEY || !env.MSG91_TEMPLATE_ID)) throw new Error("MSG91_AUTH_KEY and MSG91_TEMPLATE_ID are required when SMS_PROVIDER is msg91");
     if (env.MAIL_PROVIDER === "smtp" && !env.SMTP_URL) throw new Error("SMTP_URL is required when MAIL_PROVIDER is smtp");
     if (env.CORS_ORIGINS.length === 0) throw new Error("CORS_ORIGINS must be set in production");
     if (env.RAZORPAY_KEY_ID && (!env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET)) {

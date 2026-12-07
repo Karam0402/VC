@@ -71,6 +71,9 @@ export async function seed(prisma: PrismaClient, opts: SeedOptions = {}): Promis
       },
     });
   }
+  // Opening hours, delivery slots and the first till are only created with a brand-new branch, so
+  // running the seed again after a release never brings back hours or slots the owner removed.
+  const branchIsNew = !(await prisma.branch.findUnique({ where: { code: "MAIN" }, select: { id: true } }));
   const branch = await prisma.branch.upsert({
     where: { code: "MAIN" },
     create: {
@@ -84,21 +87,21 @@ export async function seed(prisma: PrismaClient, opts: SeedOptions = {}): Promis
     },
     update: {},
   });
-  for (let day = 0; day <= 6; day++) {
+  for (let day = 0; day <= 6 && branchIsNew; day++) {
     await prisma.businessHour.upsert({
       where: { branchId_dayOfWeek_opensAt: { branchId: branch.id, dayOfWeek: day, opensAt: "09:00" } },
       create: { branchId: branch.id, dayOfWeek: day, opensAt: "09:00", closesAt: "22:00" },
       update: {},
     });
   }
-  for (const slot of DELIVERY_SLOTS) {
+  for (const slot of branchIsNew ? DELIVERY_SLOTS : []) {
     await prisma.deliveryTimeSlot.upsert({
       where: { branchId_startsAt_endsAt: { branchId: branch.id, startsAt: slot.startsAt, endsAt: slot.endsAt } },
       create: { branchId: branch.id, ...slot },
       update: {},
     });
   }
-  await prisma.posTerminal.upsert({
+  if (branchIsNew) await prisma.posTerminal.upsert({
     where: { branchId_code: { branchId: branch.id, code: "POS1" } },
     create: { branchId: branch.id, code: "POS1", name: "Counter 1", printerConfig: { paperWidthMm: 80 } },
     update: {},
