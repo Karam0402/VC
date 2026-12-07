@@ -32,6 +32,9 @@ import { ProductsService } from "./catalog/products.service";
 import { AdminReviewsController, ProductReviewsController } from "./catalog/reviews.controller";
 import { UploadsController } from "./catalog/uploads.controller";
 import { HealthController } from "./health/health.controller";
+import { AdminCustomersController } from "./admin/customers.controller";
+import { AdminDashboardController } from "./admin/dashboard.controller";
+import { AdminSettingsController } from "./admin/settings.controller";
 import { RolesController } from "./roles/roles.controller";
 import { MeController } from "./users/me.controller";
 import { MeExtrasController } from "./users/me-extras.controller";
@@ -112,6 +115,9 @@ export class AppModule {
         MeController,
         MeExtrasController,
         RolesController,
+        AdminDashboardController,
+        AdminCustomersController,
+        AdminSettingsController,
         PublicCategoriesController,
         AdminCategoriesController,
         PublicProductsController,
