@@ -11,6 +11,7 @@ import {
   type PricingResult,
 } from "@erp/shared-types";
 import type { AddCartItemInput } from "@erp/validation";
+import { StockService } from "../inventory/stock.service";
 import { PrismaService } from "../common/prisma.service";
 import { availabilityFor } from "../catalog/product.presenter";
 import { istDate, istDayOfWeek, istStartOfDay, addDays } from "./time";
@@ -94,7 +95,10 @@ const p = (d: { toFixed(n: number): string }) => rupeesToPaise(d.toFixed(2));
  */
 @Injectable()
 export class PricingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stock: StockService,
+  ) {}
 
   /**
    * `channel: "POS"` checks the counter flag instead of the online one, and skips sold-out and serving-hour
@@ -251,6 +255,20 @@ export class PricingService {
       if (max && qty > max) {
         for (const l of lines.filter((x) => x.productId === v.productId)) issues.push({ itemId: l.id, code: "QTY_LIMIT", message: `${v.product.name}: at most ${max} per order` });
         perProduct.delete(v.productId);
+      }
+    }
+    // Ready-made items that track stock: never promise more than is on the shelf.
+    const tracked = variants.filter((v) => v.trackStock && !v.deletedAt).map((v) => v.id);
+    if (tracked.length) {
+      const avail = await this.stock.availableForVariants(this.prisma, branchId, tracked, now);
+      const want = new Map<string, number>();
+      for (const r of raw) if (avail.has(r.productVariantId)) want.set(r.productVariantId, (want.get(r.productVariantId) ?? 0) + r.quantity);
+      for (const r of raw) {
+        const have = avail.get(r.productVariantId);
+        if (!have || have.gte(want.get(r.productVariantId)!) || issues.some((i) => i.itemId === r.id)) continue;
+        const v = byId.get(r.productVariantId)!;
+        const n = Math.floor(Number(have));
+        issues.push({ itemId: r.id, code: "OUT_OF_STOCK", message: n > 0 ? `Only ${n} × ${v.product.name} (${v.name}) left` : `${v.product.name} (${v.name}) is sold out` });
       }
     }
     return { lines, issues };

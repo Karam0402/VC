@@ -96,6 +96,8 @@ export const posRefundSchema = z.object({
     .max(100),
   method: z.enum(["CASH", "UPI", "CARD", "WALLET", "OTHER"]),
   reason: z.string().trim().min(3).max(300),
+  /** Put the returned goods back in stock (only for items that track stock and can be sold again). */
+  restock: z.boolean().default(false),
   ...approval,
 });
 

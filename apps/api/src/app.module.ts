@@ -52,6 +52,9 @@ import { StoreService } from "./commerce/store.service";
 import { NotificationService } from "./notifications/notification.service";
 import { PosController } from "./pos/pos.controller";
 import { PosService } from "./pos/pos.service";
+import { InventoryController } from "./inventory/inventory.controller";
+import { PurchasingController } from "./inventory/purchasing.controller";
+import { StockService } from "./inventory/stock.service";
 
 /** Shared infrastructure available to every feature module. */
 @Global()
@@ -114,6 +117,8 @@ export class AppModule {
       controllers: [
         HealthController,
         PosController,
+        InventoryController,
+        PurchasingController,
         AuthController,
         MeController,
         MeExtrasController,
@@ -141,6 +146,7 @@ export class AppModule {
       ],
       providers: [
         PosService,
+        StockService,
         AuthStateService,
         PasswordService,
         TokenService,

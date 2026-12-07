@@ -8,6 +8,7 @@ import { DocumentNumberService } from "../common/document-number.service";
 import { AppException } from "../common/errors";
 import { PrismaService } from "../common/prisma.service";
 import { RedisService } from "../common/redis";
+import { StockService } from "../inventory/stock.service";
 import { NotificationService } from "../notifications/notification.service";
 import { CheckoutService } from "./checkout.service";
 import { PAYMENT_GATEWAY, type PaymentGateway } from "./payment-gateway";
@@ -51,6 +52,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly docs: DocumentNumberService,
     private readonly audit: AuditService,
     private readonly notify: NotificationService,
+    private readonly stock: StockService,
   ) {}
 
   onModuleInit() {
@@ -167,6 +169,14 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           statusHistory: { create: { toStatus: online ? "PENDING_PAYMENT" : "PLACED", changedById: userId, note: online ? "Waiting for online payment" : "Cash on delivery" } },
         },
       });
+
+      // Ready-made items that track stock are set aside now (given back if the order is cancelled or never paid).
+      const tracked = await tx.orderItem.findMany({ where: { orderId: created.id, productVariant: { trackStock: true } }, include: { productVariant: { select: { inventoryItem: { select: { id: true } } } } } });
+      for (const it of tracked) {
+        const itemId = it.productVariant?.inventoryItem?.id;
+        if (!itemId) throw new AppException("INSUFFICIENT_STOCK", `${it.productName} is sold out`);
+        await this.stock.remove(tx, { branchId: c.branch.id, inventoryItemId: itemId, quantity: it.quantity, type: "SALE_ONLINE", referenceType: "ORDER_ITEM", referenceId: it.id, keyBase: `SALE_ONLINE:${it.id}`, performedById: userId });
+      }
 
       if (c.coupon) {
         const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id}::uuid AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
@@ -393,6 +403,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       }
       if (order.loyaltyPointsRedeemed > 0) await this.credit(tx, order.customerId, order.loyaltyPointsRedeemed, "ADJUST", orderId, `Points returned: order ${order.orderNumber} cancelled`);
       await tx.payment.updateMany({ where: { orderId, status: "CREATED" }, data: { status: "FAILED", failureReason: "Order cancelled" } });
+      const lines = await tx.orderItem.findMany({ where: { orderId }, select: { id: true } });
+      for (const l of lines) await this.stock.reverse(tx, "ORDER_ITEM", l.id, "ORDER_CANCEL_REVERSAL", "ORDER_CANCEL", actorId, `Order ${order.orderNumber} cancelled`);
       return tx.order.findUniqueOrThrow({ where: { id: orderId } });
     });
     await this.audit.log({ actorId, branchId: order.branchId, action: "order.cancel", entityType: "order", entityId: orderId, before: { status: order.status }, after: { status: "CANCELLED", reason } });

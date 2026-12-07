@@ -496,6 +496,9 @@ describe("cancel and returns", () => {
     await t.http.put("/api/v1/pos/my-pin").set(bearer(manager.accessToken)).send({ pin: "1111", currentPassword: "StaffPass1" }).expect(422);
     await t.http.put("/api/v1/pos/my-pin").set(bearer(manager.accessToken)).send({ pin: "4826", currentPassword: "wrong" }).expect(422);
     await t.http.put("/api/v1/pos/my-pin").set(bearer(manager.accessToken)).send({ pin: "4826", currentPassword: "StaffPass1" }).expect(204);
+    const other = await createStaff(t, [{ code: "STORE_MANAGER" }]);
+    const taken = await t.http.put("/api/v1/pos/my-pin").set(bearer(other.accessToken)).send({ pin: "4826", currentPassword: "StaffPass1" }).expect(422);
+    expect(taken.body.error.code).toBe("PIN_TAKEN");
 
     const wrong = await t.http.post(`/api/v1/pos/sales/${s.body.data.id}/cancel`).set(bearer(cashier.accessToken)).send({ reason: "Customer changed mind", approverPin: "9999" }).expect(403);
     expect(wrong.body.error.code).toBe("WRONG_PIN");

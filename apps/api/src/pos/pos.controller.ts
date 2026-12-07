@@ -26,6 +26,7 @@ import { PrismaService } from "../common/prisma.service";
 import { ApiZodBody, ApiZodQuery } from "../common/zod-swagger";
 import { ZodPipe } from "../common/zod.pipe";
 import { addDays, istDate, istStartOfDay } from "../commerce/time";
+import { StockService } from "../inventory/stock.service";
 import { PosService, presentSale, saleInclude } from "./pos.service";
 import { receiptEscPos, receiptLines, receiptText } from "./receipt";
 
@@ -46,6 +47,7 @@ export class PosController {
     private readonly prisma: PrismaService,
     private readonly pos: PosService,
     private readonly audit: AuditService,
+    private readonly stock: StockService,
   ) {}
 
   private async branchOf(auth: AuthContext): Promise<string> {
@@ -130,7 +132,7 @@ export class PosController {
 
   /** The counter menu: products on sale at the counter, with sizes, barcodes and add-ons. */
   @Get("catalog")
-  async catalog() {
+  async catalog(@CurrentUser() auth: AuthContext) {
     const products = await this.prisma.product.findMany({
       where: {
         deletedAt: null,
@@ -157,6 +159,8 @@ export class PosController {
         },
       },
     });
+    const branchId = await this.branchOf(auth);
+    const stock = await this.stock.availableForVariants(this.prisma, branchId, products.flatMap((p) => p.variants.filter((v) => v.trackStock).map((v) => v.id)));
     const items = products
       .filter((p) => p.variants.length && !p.isCustomCake)
       .map((p) => ({
@@ -171,6 +175,8 @@ export class PosController {
           name: v.name,
           sku: v.sku,
           barcode: v.barcode,
+          /** Pieces on the shelf for sizes that track stock; null when not tracked. */
+          stock: stock.has(v.id) ? Math.floor(Number(stock.get(v.id))) : null,
           price: v.sellingPrice.toFixed(2),
           mrp: v.mrp.toFixed(2),
         })),

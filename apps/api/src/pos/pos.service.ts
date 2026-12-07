@@ -4,6 +4,7 @@ import { paiseToRupees, pointsEarned, rupeesToPaise, type PermissionCode, type P
 import type { CreatePosSaleInput, PosCartInput } from "@erp/validation";
 import type { AuthContext } from "../auth/auth-context";
 import { AuthStateService } from "../auth/auth-state.service";
+import { StockService } from "../inventory/stock.service";
 import { PasswordService } from "../auth/password.service";
 import { AuditService } from "../common/audit.service";
 import { DocumentNumberService } from "../common/document-number.service";
@@ -92,6 +93,7 @@ export class PosService {
     private readonly redis: RedisService,
     private readonly passwords: PasswordService,
     private readonly authState: AuthStateService,
+    private readonly stock: StockService,
   ) {}
 
   // ------------------------------------------------------------------ staff
@@ -157,6 +159,9 @@ export class PosService {
         })
       ).id;
     const profile = await this.staffProfile(userId, branchId);
+    // A PIN must identify one approver, or the wrong manager would be recorded against a cancellation.
+    const others = await this.prisma.staffProfile.findMany({ where: { branchId, id: { not: profile.id }, posPinHash: { not: null } }, select: { posPinHash: true } });
+    for (const o of others) if (await this.passwords.verify(o.posPinHash!, pin)) throw new AppException("PIN_TAKEN", "Choose a different PIN");
     await this.prisma.staffProfile.update({
       where: { id: profile.id },
       data: { posPinHash: await this.passwords.hash(pin) },
@@ -676,6 +681,8 @@ export class PosService {
         ).id;
       }
 
+      await this.takeStock(tx, id, session.branchId, auth.userId);
+
       if (tenders.length)
         await tx.posPayment.createMany({
           data: tenders.map((t) => ({
@@ -859,8 +866,10 @@ export class PosService {
       await this.undoLoyaltyAndCoupon(tx, sale, 1);
       const items = await tx.posSaleItem.findMany({
         where: { posSaleId: saleId },
-        select: { productVariantId: true, quantity: true },
+        select: { id: true, productVariantId: true, quantity: true },
       });
+      // The goods never left the counter: put them back into the batches they came from.
+      for (const it of items) await this.stock.reverse(tx, "POS_SALE_ITEM", it.id, "SALE_RETURN", "POS_CANCEL", auth.userId, `Bill ${sale.billNumber} cancelled`);
       for (const it of items)
         await tx.product.updateMany({
           where: { variants: { some: { id: it.productVariantId } } },
@@ -878,6 +887,27 @@ export class PosService {
       where: { id: saleId },
       include: saleInclude,
     });
+  }
+
+  /** Take tracked items off the shelf (first expiry first). Refuses the bill if the system shows too little stock. */
+  private async takeStock(tx: Prisma.TransactionClient, saleId: string, branchId: string, by: string) {
+    const lines = await tx.posSaleItem.findMany({ where: { posSaleId: saleId }, include: { productVariant: { select: { trackStock: true, inventoryItem: { select: { id: true } } } } } });
+    for (const l of lines) {
+      if (!l.productVariant?.trackStock) continue;
+      const itemId = l.productVariant.inventoryItem?.id;
+      if (!itemId) throw new AppException("INSUFFICIENT_STOCK", `${l.productName} is out of stock`);
+      await this.stock.remove(tx, { branchId, inventoryItemId: itemId, quantity: l.quantity, type: "SALE_POS", referenceType: "POS_SALE_ITEM", referenceId: l.id, keyBase: `SALE_POS:${l.id}`, performedById: by });
+    }
+  }
+
+  /** Returned goods that can be sold again go back on the shelf (without a batch: staff decide they are fine). */
+  private async restock(tx: Prisma.TransactionClient, branchId: string, refundId: string, lines: Array<{ posSaleItemId: string; quantity: number }>, by: string, billNumber: string | null) {
+    for (const l of lines) {
+      const item = await tx.posSaleItem.findUniqueOrThrow({ where: { id: l.posSaleItemId }, include: { productVariant: { select: { trackStock: true, inventoryItem: { select: { id: true, averageCost: true } } } } } });
+      const inv = item.productVariant?.trackStock ? item.productVariant.inventoryItem : null;
+      if (!inv) continue;
+      await this.stock.add(tx, { branchId, inventoryItemId: inv.id, quantity: l.quantity, type: "SALE_RETURN", referenceType: "POS_REFUND", referenceId: refundId, idempotencyKey: `POS_RETURN:${refundId}:${l.posSaleItemId}`, reason: `Returned on ${billNumber ?? "bill"}`, performedById: by });
+    }
   }
 
   /** Points earned are taken back in proportion; points the customer used are given back in proportion; a full undo releases the coupon. */
@@ -926,6 +956,7 @@ export class PosService {
       method: PaymentMethod;
       reason: string;
       approverPin?: string;
+      restock?: boolean;
     },
   ) {
     const sale = await this.prisma.posSale.findUnique({
@@ -1049,6 +1080,7 @@ export class PosService {
           },
         });
       await this.undoLoyaltyAndCoupon(tx, sale, amount / grand);
+      if (body.restock) await this.restock(tx, sale.branchId, r.id, lines, auth.userId, sale.billNumber);
       for (const l of lines) {
         const item = sale.items.find((i) => i.id === l.posSaleItemId)!;
         await tx.product.updateMany({
@@ -1300,7 +1332,7 @@ export function presentSale(s: SaleRow) {
       method: r.method,
       reason: r.reason,
       creditNoteNumber: r.creditNoteNumber,
-      items: r.items,
+      items: (r.items as Array<{ posSaleItemId: string; quantity: number; amount: string }>).map((i) => ({ itemId: i.posSaleItemId, quantity: i.quantity, amount: i.amount })),
       createdAt: r.createdAt,
     })),
     loyaltyPointsEarned: s.loyaltyPointsEarned,

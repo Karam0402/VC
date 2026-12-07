@@ -29,6 +29,7 @@ import { AuditService } from "../common/audit.service";
 import { CurrentUser, Public, RequirePermissions } from "../common/decorators";
 import { AppException } from "../common/errors";
 import { tombstone } from "../common/format";
+import { StockService } from "../inventory/stock.service";
 import { PrismaService } from "../common/prisma.service";
 import { ApiZodBody, ApiZodQuery } from "../common/zod-swagger";
 import { ZodPipe } from "../common/zod.pipe";
@@ -106,6 +107,7 @@ export class AdminProductsController {
     private readonly cache: CatalogCacheService,
     private readonly media: MediaService,
     private readonly audit: AuditService,
+    private readonly stock: StockService,
   ) {}
 
   // ------------------------------------------------------------------ product
@@ -136,6 +138,7 @@ export class AdminProductsController {
   async create(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(createProductSchema)) body: CreateProductInput) {
     for (const img of body.images) this.media.assertOwnedImage(img.url, img.storageKey, "PRODUCT_IMAGE");
     const created = await this.products.create(body);
+    await this.stock.syncFinishedItems();
     await this.cache.bust();
     await this.audit.log({ actorId: auth.userId, action: "product.create", entityType: "product", entityId: created.id, after: body });
     return { data: presentDetail(await this.load(created.id), { admin: true, branchId: auth.branchId }) };
@@ -220,6 +223,7 @@ export class AdminProductsController {
       });
     });
     await this.cache.bust();
+    await this.stock.syncFinishedItems();
     await this.audit.log({ actorId: auth.userId, action: "product.variant_create", entityType: "product_variant", entityId: variant.id, after: body });
     return { data: { id: variant.id } };
   }
@@ -263,6 +267,7 @@ export class AdminProductsController {
       }
     });
     await this.cache.bust();
+    await this.stock.syncFinishedItems();
     return { data: presentDetail(await this.load(id), { admin: true, branchId: auth.branchId }).variants.find((v) => v.id === variantId) };
   }
 
