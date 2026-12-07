@@ -55,6 +55,10 @@ import { PosService } from "./pos/pos.service";
 import { InventoryController } from "./inventory/inventory.controller";
 import { PurchasingController } from "./inventory/purchasing.controller";
 import { StockService } from "./inventory/stock.service";
+import { ProductionController } from "./production/production.controller";
+import { KdsController } from "./kitchen/kds.controller";
+import { KdsGateway } from "./kitchen/kds.gateway";
+import { KitchenService } from "./kitchen/kitchen.service";
 
 /** Shared infrastructure available to every feature module. */
 @Global()
@@ -119,6 +123,8 @@ export class AppModule {
         PosController,
         InventoryController,
         PurchasingController,
+        ProductionController,
+        KdsController,
         AuthController,
         MeController,
         MeExtrasController,
@@ -147,6 +153,8 @@ export class AppModule {
       providers: [
         PosService,
         StockService,
+        KitchenService,
+        KdsGateway,
         AuthStateService,
         PasswordService,
         TokenService,

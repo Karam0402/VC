@@ -5,6 +5,7 @@ import type { CreatePosSaleInput, PosCartInput } from "@erp/validation";
 import type { AuthContext } from "../auth/auth-context";
 import { AuthStateService } from "../auth/auth-state.service";
 import { StockService } from "../inventory/stock.service";
+import { KitchenService } from "../kitchen/kitchen.service";
 import { PasswordService } from "../auth/password.service";
 import { AuditService } from "../common/audit.service";
 import { DocumentNumberService } from "../common/document-number.service";
@@ -94,6 +95,7 @@ export class PosService {
     private readonly passwords: PasswordService,
     private readonly authState: AuthStateService,
     private readonly stock: StockService,
+    private readonly kitchen: KitchenService,
   ) {}
 
   // ------------------------------------------------------------------ staff
@@ -682,6 +684,7 @@ export class PosService {
       }
 
       await this.takeStock(tx, id, session.branchId, auth.userId);
+      await this.kitchen.createForPosSale(tx, id);
 
       if (tenders.length)
         await tx.posPayment.createMany({
@@ -789,6 +792,7 @@ export class PosService {
         manualDiscount: input.manualDiscount ?? null,
       },
     });
+    if (sale.status === "COMPLETED") this.kitchen.changed(sale.branchId, "pos.sale");
     return sale;
   }
 
@@ -870,6 +874,7 @@ export class PosService {
       });
       // The goods never left the counter: put them back into the batches they came from.
       for (const it of items) await this.stock.reverse(tx, "POS_SALE_ITEM", it.id, "SALE_RETURN", "POS_CANCEL", auth.userId, `Bill ${sale.billNumber} cancelled`);
+      await this.kitchen.cancelFor(tx, { posSaleId: saleId });
       for (const it of items)
         await tx.product.updateMany({
           where: { variants: { some: { id: it.productVariantId } } },
@@ -883,6 +888,7 @@ export class PosService {
       entityId: saleId,
       after: { reason, approvedBy: approverId },
     });
+    this.kitchen.changed(sale.branchId, "pos.cancel");
     return this.prisma.posSale.findUniqueOrThrow({
       where: { id: saleId },
       include: saleInclude,

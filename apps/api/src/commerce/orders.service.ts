@@ -9,6 +9,9 @@ import { AppException } from "../common/errors";
 import { PrismaService } from "../common/prisma.service";
 import { RedisService } from "../common/redis";
 import { StockService } from "../inventory/stock.service";
+import { KitchenService } from "../kitchen/kitchen.service";
+
+const KITCHEN_STATUSES: OrderStatus[] = ["CONFIRMED", "ACCEPTED", "PREPARING"];
 import { NotificationService } from "../notifications/notification.service";
 import { CheckoutService } from "./checkout.service";
 import { PAYMENT_GATEWAY, type PaymentGateway } from "./payment-gateway";
@@ -53,6 +56,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly notify: NotificationService,
     private readonly stock: StockService,
+    private readonly kitchen: KitchenService,
   ) {}
 
   onModuleInit() {
@@ -324,7 +328,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       if (n.count !== 1) throw AppException.conflict("STALE_ORDER", "This order was just updated by someone else. Refresh and try again.");
       await tx.orderStatusHistory.create({ data: { orderId, fromStatus: order.status, toStatus: to, changedById: actor.userId, note: opts.note ?? null } });
       if (to === "DELIVERED") await this.completeDelivered(tx, orderId, actor.userId);
-      return tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      // Once the store commits to the order, the kitchen gets its tickets.
+      const kot = KITCHEN_STATUSES.includes(to) ? await this.kitchen.createForOrder(tx, orderId) : 0;
+      return { order: await tx.order.findUniqueOrThrow({ where: { id: orderId } }), kot };
+    }).then(({ order: o, kot }) => {
+      if (kot > 0) this.kitchen.changed(o.branchId, "order.accepted");
+      return o;
     });
     await this.audit.log({ actorId: actor.userId, branchId: order.branchId, action: "order.status", entityType: "order", entityId: orderId, before: { status: order.status }, after: { status: to } });
     this.notify.orderStatus(orderId, to);
@@ -405,8 +414,10 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       await tx.payment.updateMany({ where: { orderId, status: "CREATED" }, data: { status: "FAILED", failureReason: "Order cancelled" } });
       const lines = await tx.orderItem.findMany({ where: { orderId }, select: { id: true } });
       for (const l of lines) await this.stock.reverse(tx, "ORDER_ITEM", l.id, "ORDER_CANCEL_REVERSAL", "ORDER_CANCEL", actorId, `Order ${order.orderNumber} cancelled`);
+      await this.kitchen.cancelFor(tx, { orderId });
       return tx.order.findUniqueOrThrow({ where: { id: orderId } });
     });
+    this.kitchen.changed(order.branchId, "order.cancelled");
     await this.audit.log({ actorId, branchId: order.branchId, action: "order.cancel", entityType: "order", entityId: orderId, before: { status: order.status }, after: { status: "CANCELLED", reason } });
     const refundable = toPaise(cancelled.amountPaid.minus(cancelled.amountRefunded));
     if (refundable > 0) await this.refund(orderId, refundable, `Order cancelled: ${reason}`, actorId);

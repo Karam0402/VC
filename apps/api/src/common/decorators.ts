@@ -13,6 +13,10 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Caller must hold ALL listed permission codes (in the active branch). */
 export const RequirePermissions = (...permissions: PermissionCode[]) => SetMetadata(REQUIRED_PERMISSIONS, permissions);
 
+/** Caller must hold at least ONE of the listed permission codes (e.g. the baker who records it, or the manager). */
+export const RequireAnyPermission = (...permissions: PermissionCode[]) => SetMetadata(REQUIRED_PERMISSIONS, { any: permissions });
+export type RequiredPermissions = PermissionCode[] | { any: PermissionCode[] };
+
 /** Restrict an endpoint to user types, e.g. @UserTypes("CUSTOMER"). */
 export const UserTypes = (...types: Array<"CUSTOMER" | "STAFF" | "ADMIN">) => SetMetadata(ALLOWED_USER_TYPES, types);
 

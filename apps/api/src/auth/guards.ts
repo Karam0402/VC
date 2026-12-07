@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import type { PermissionCode } from "@erp/shared-types";
 import type { Request } from "express";
-import { ALLOWED_USER_TYPES, IS_PUBLIC, REQUIRED_PERMISSIONS } from "../common/decorators";
+import { ALLOWED_USER_TYPES, IS_PUBLIC, REQUIRED_PERMISSIONS, type RequiredPermissions } from "../common/decorators";
 import { AppException } from "../common/errors";
 import type { AccessTokenClaims, AuthContext } from "./auth-context";
 import { AuthStateService } from "./auth-state.service";
@@ -82,14 +82,16 @@ export class PermissionsGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
-    const required = this.reflector.getAllAndOverride<PermissionCode[] | undefined>(REQUIRED_PERMISSIONS, targets);
+    const rule = this.reflector.getAllAndOverride<RequiredPermissions | undefined>(REQUIRED_PERMISSIONS, targets);
+    const required = Array.isArray(rule) ? rule : rule?.any;
     const types = this.reflector.getAllAndOverride<string[] | undefined>(ALLOWED_USER_TYPES, targets);
     if (!required?.length && !types?.length) return true;
 
     const auth = context.switchToHttp().getRequest<{ auth?: AuthContext }>().auth;
     if (!auth) throw AppException.unauthenticated("Sign in to continue");
     if (types?.length && !types.includes(auth.type)) throw AppException.forbidden();
-    if (required?.length && (auth.type === "CUSTOMER" || !required.every((p) => auth.permissions.has(p)))) {
+    const holds = (p: PermissionCode) => auth.permissions.has(p);
+    if (required?.length && (auth.type === "CUSTOMER" || !(Array.isArray(rule) ? required.every(holds) : required.some(holds)))) {
       throw AppException.forbidden();
     }
     return true;
