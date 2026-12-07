@@ -1373,6 +1373,10 @@ model Refund {
   status           RefundStatus   @default(REQUESTED)
   method           PaymentMethod?
   razorpayRefundId String?        @unique @map("razorpay_refund_id")
+  /// Counter returns: [{ posSaleItemId, quantity, amount }] so the same item can't be returned twice.
+  items            Json           @default("[]")
+  /// Credit note issued for a counter return.
+  creditNoteNumber String?        @map("credit_note_number") @db.VarChar(24)
   restock          Boolean        @default(false)
   requestedById    String?        @map("requested_by_id") @db.Uuid
   approvedById     String?        @map("approved_by_id") @db.Uuid

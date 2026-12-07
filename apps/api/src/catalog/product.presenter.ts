@@ -4,21 +4,35 @@ import { money } from "../common/format";
 
 export const productListInclude = {
   category: { select: { id: true, name: true, slug: true } },
-  images: { orderBy: [{ isPrimary: "desc" }, { displayOrder: "asc" }], take: 1 },
-  variants: { where: { deletedAt: null, isActive: true }, orderBy: [{ isDefault: "desc" }, { displayOrder: "asc" }] },
+  images: {
+    orderBy: [{ isPrimary: "desc" }, { displayOrder: "asc" }],
+    take: 1,
+  },
+  variants: {
+    where: { deletedAt: null, isActive: true },
+    orderBy: [{ isDefault: "desc" }, { displayOrder: "asc" }],
+  },
 } satisfies Prisma.ProductInclude;
 
 export const productDetailInclude = {
   category: { select: { id: true, name: true, slug: true, parentId: true } },
   taxRate: { select: { id: true, name: true, rate: true } },
   images: { orderBy: [{ isPrimary: "desc" }, { displayOrder: "asc" }] },
-  variants: { where: { deletedAt: null }, orderBy: [{ isDefault: "desc" }, { displayOrder: "asc" }] },
-  addons: { where: { deletedAt: null }, orderBy: [{ groupName: "asc" }, { displayOrder: "asc" }] },
+  variants: {
+    where: { deletedAt: null },
+    orderBy: [{ isDefault: "desc" }, { displayOrder: "asc" }],
+  },
+  addons: {
+    where: { deletedAt: null },
+    orderBy: [{ groupName: "asc" }, { displayOrder: "asc" }],
+  },
   availability: true,
 } satisfies Prisma.ProductInclude;
 
 type ListRow = Prisma.ProductGetPayload<{ include: typeof productListInclude }>;
-type DetailRow = Prisma.ProductGetPayload<{ include: typeof productDetailInclude }>;
+type DetailRow = Prisma.ProductGetPayload<{
+  include: typeof productDetailInclude;
+}>;
 type VariantRow = DetailRow["variants"][number];
 
 export function presentVariant(v: VariantRow, opts: { admin: boolean }) {
@@ -36,21 +50,46 @@ export function presentVariant(v: VariantRow, opts: { admin: boolean }) {
     servesPeople: v.servesPeople,
     isDefault: v.isDefault,
     isActive: v.isActive,
-    ...(opts.admin ? { costPrice: money(v.costPrice), trackStock: v.trackStock, displayOrder: v.displayOrder } : {}),
+    ...(opts.admin
+      ? {
+          costPrice: money(v.costPrice),
+          trackStock: v.trackStock,
+          displayOrder: v.displayOrder,
+        }
+      : {}),
   };
 }
 
 export function availabilityFor(
-  product: { isActive: boolean; availableOnline: boolean; availability: DetailRow["availability"] },
+  product: {
+    isActive: boolean;
+    availableOnline: boolean;
+    availableInPos?: boolean;
+    availability: DetailRow["availability"];
+  },
   branchId: string | null,
   now = new Date(),
+  channel: "ONLINE" | "POS" = "ONLINE",
 ): AvailabilityResult {
-  const rows = branchId ? product.availability.filter((a) => a.branchId === branchId) : [];
-  const soldOut = rows.map((r) => r.outOfStockUntil).filter((d): d is Date => d !== null).sort((a, b) => b.getTime() - a.getTime())[0];
+  const rows = branchId
+    ? product.availability.filter((a) => a.branchId === branchId)
+    : [];
+  const soldOut = rows
+    .map((r) => r.outOfStockUntil)
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
   return checkAvailability({
     isActive: product.isActive,
-    channelEnabled: product.availableOnline,
-    rules: rows.map((r) => ({ dayOfWeek: r.dayOfWeek, isAvailable: r.isAvailable, availableFrom: r.availableFrom, availableTo: r.availableTo })),
+    channelEnabled:
+      channel === "POS"
+        ? (product.availableInPos ?? true)
+        : product.availableOnline,
+    rules: rows.map((r) => ({
+      dayOfWeek: r.dayOfWeek,
+      isAvailable: r.isAvailable,
+      availableFrom: r.availableFrom,
+      availableTo: r.availableTo,
+    })),
     outOfStockUntil: soldOut ?? null,
     now,
   });
@@ -82,7 +121,10 @@ export function presentListItem(p: ListRow) {
   };
 }
 
-export function presentDetail(p: DetailRow, opts: { admin: boolean; branchId: string | null }) {
+export function presentDetail(
+  p: DetailRow,
+  opts: { admin: boolean; branchId: string | null },
+) {
   const availability = availabilityFor(p, opts.branchId);
   return {
     id: p.id,
@@ -94,7 +136,9 @@ export function presentDetail(p: DetailRow, opts: { admin: boolean; branchId: st
     description: p.description,
     dietType: p.dietType,
     hsnCode: p.hsnCode,
-    taxRate: p.taxRate ? { ...p.taxRate, rate: p.taxRate.rate.toFixed(2) } : null,
+    taxRate: p.taxRate
+      ? { ...p.taxRate, rate: p.taxRate.rate.toFixed(2) }
+      : null,
     kitchenStation: p.kitchenStation,
     prepTimeMinutes: p.prepTimeMinutes,
     isCustomCake: p.isCustomCake,
@@ -104,11 +148,28 @@ export function presentDetail(p: DetailRow, opts: { admin: boolean; branchId: st
     isFeatured: p.isFeatured,
     isRecommended: p.isRecommended,
     rating: { average: Number(p.ratingAverage), count: p.ratingCount },
-    images: p.images.map((i) => ({ id: i.id, url: i.url, altText: i.altText, isPrimary: i.isPrimary, displayOrder: i.displayOrder, ...(opts.admin ? { storageKey: i.storageKey } : {}) })),
-    variants: p.variants.filter((v) => opts.admin || v.isActive).map((v) => presentVariant(v, opts)),
+    images: p.images.map((i) => ({
+      id: i.id,
+      url: i.url,
+      altText: i.altText,
+      isPrimary: i.isPrimary,
+      displayOrder: i.displayOrder,
+      ...(opts.admin ? { storageKey: i.storageKey } : {}),
+    })),
+    variants: p.variants
+      .filter((v) => opts.admin || v.isActive)
+      .map((v) => presentVariant(v, opts)),
     addons: p.addons
       .filter((a) => opts.admin || a.isActive)
-      .map((a) => ({ id: a.id, groupName: a.groupName, name: a.name, price: money(a.price), dietType: a.dietType, maxQuantity: a.maxQuantity, isActive: a.isActive })),
+      .map((a) => ({
+        id: a.id,
+        groupName: a.groupName,
+        name: a.name,
+        price: money(a.price),
+        dietType: a.dietType,
+        maxQuantity: a.maxQuantity,
+        isActive: a.isActive,
+      })),
     availability,
     metaTitle: p.metaTitle,
     metaDescription: p.metaDescription,

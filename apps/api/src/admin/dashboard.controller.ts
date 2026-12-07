@@ -10,10 +10,22 @@ import { ApiZodQuery } from "../common/zod-swagger";
 import { ZodPipe } from "../common/zod.pipe";
 import { addDays, istDate, istStartOfDay } from "../commerce/time";
 
-const ACTIVE = ["PLACED", "CONFIRMED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"] as const;
+const ACTIVE = [
+  "PLACED",
+  "CONFIRMED",
+  "ACCEPTED",
+  "PREPARING",
+  "READY_FOR_PICKUP",
+  "OUT_FOR_DELIVERY",
+] as const;
 
 function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  return (
+    Math.round(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+        86_400_000,
+    ) + 1
+  );
 }
 
 interface Totals {
@@ -27,10 +39,18 @@ interface Totals {
 }
 
 /**
- * Owner/manager overview. Online orders only for now; POS sales join in Phase 7.
- * Sales = orders placed in the period that weren't cancelled; refunds are subtracted for net.
+ * Owner/manager overview over online orders and counter (POS) bills together.
+ * Sales = orders placed / bills completed in the period that weren't cancelled; refunds are subtracted for net.
  * Dates are IST calendar days.
  */
+const SALES_CTE = Prisma.sql`WITH sales AS (
+    SELECT o.id, o.placed_at AS at, o.status = 'CANCELLED' AS cancelled, o.grand_total, o.amount_refunded,
+           o.payment_provider::text AS pay, o.channel::text AS channel, o.fulfillment_type::text AS fulfil, o.branch_id
+    FROM orders o WHERE o.placed_at IS NOT NULL
+    UNION ALL
+    SELECT s.id, s.completed_at, s.status = 'CANCELLED', s.grand_total, s.amount_refunded, 'STORE', 'POS', 'COUNTER', s.branch_id
+    FROM pos_sales s WHERE s.completed_at IS NOT NULL AND s.bill_number IS NOT NULL
+  ) `;
 @ApiTags("admin: dashboard")
 @Controller("admin/dashboard")
 @RequirePermissions(PERMISSIONS.DASHBOARD_VIEW)
@@ -39,37 +59,85 @@ export class AdminDashboardController {
 
   @Get()
   @ApiZodQuery(dashboardQuerySchema)
-  async overview(@CurrentUser() auth: AuthContext, @Query(new ZodPipe(dashboardQuerySchema)) q: DashboardQuery) {
+  async overview(
+    @CurrentUser() auth: AuthContext,
+    @Query(new ZodPipe(dashboardQuerySchema)) q: DashboardQuery,
+  ) {
     const to = q.to ?? istDate();
     const from = q.from ?? addDays(to, -6);
     const span = Math.min(daysBetween(from, to), 366);
     const start = istStartOfDay(from);
     const end = istStartOfDay(addDays(from, span));
     const prevStart = istStartOfDay(addDays(from, -span));
-    const branch = auth.branchId ? Prisma.sql`AND o.branch_id = ${auth.branchId}::uuid` : Prisma.empty;
+    const branch = auth.branchId
+      ? Prisma.sql`AND o.branch_id = ${auth.branchId}::uuid`
+      : Prisma.empty;
     const branchWhere = auth.branchId ? { branchId: auth.branchId } : {};
 
-    const [current, previous, series, top, byPayment, byChannel, byFulfillment, active, recent] = await Promise.all([
+    const [
+      current,
+      previous,
+      series,
+      top,
+      byPayment,
+      byChannel,
+      byFulfillment,
+      active,
+      recent,
+    ] = await Promise.all([
       this.totals(start, end, branch),
       this.totals(prevStart, start, branch),
-      this.prisma.$queryRaw<Array<{ day: string; orders: bigint; sales: Prisma.Decimal }>>`
-        SELECT to_char(o.placed_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
-        FROM orders o WHERE o.placed_at >= ${start} AND o.placed_at < ${end} AND o.status <> 'CANCELLED' ${branch}
+      this.prisma.$queryRaw<
+        Array<{ day: string; orders: bigint; sales: Prisma.Decimal }>
+      >`
+        ${SALES_CTE}
+        SELECT to_char(o.at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
+        FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND NOT o.cancelled ${branch}
         GROUP BY 1 ORDER BY 1`,
-      this.prisma.$queryRaw<Array<{ name: string; quantity: bigint; revenue: Prisma.Decimal }>>`
-        SELECT i.product_name AS name, sum(i.quantity) AS quantity, sum(i.line_total) AS revenue
-        FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE o.placed_at >= ${start} AND o.placed_at < ${end} AND o.status <> 'CANCELLED' ${branch}
-        GROUP BY i.product_name ORDER BY revenue DESC LIMIT 8`,
-      this.groupSum("payment_provider", start, end, branch),
+      this.prisma.$queryRaw<
+        Array<{
+          name: string;
+          quantity: Prisma.Decimal;
+          revenue: Prisma.Decimal;
+        }>
+      >`
+        SELECT name, sum(quantity) AS quantity, sum(revenue) AS revenue FROM (
+          SELECT i.product_name AS name, i.quantity::numeric AS quantity, i.line_total AS revenue
+          FROM order_items i JOIN orders o ON o.id = i.order_id
+          WHERE o.placed_at >= ${start} AND o.placed_at < ${end} AND o.status <> 'CANCELLED' ${branch}
+          UNION ALL
+          SELECT i.product_name, i.quantity, i.line_total
+          FROM pos_sale_items i JOIN pos_sales o ON o.id = i.pos_sale_id
+          WHERE o.completed_at >= ${start} AND o.completed_at < ${end} AND o.status IN ('COMPLETED', 'REFUNDED') ${branch}
+        ) x GROUP BY name ORDER BY revenue DESC LIMIT 8`,
+      this.groupSum("pay", start, end, branch),
       this.groupSum("channel", start, end, branch),
-      this.groupSum("fulfillment_type", start, end, branch),
-      this.prisma.order.groupBy({ by: ["status"], where: { ...branchWhere, status: { in: [...ACTIVE, "PENDING_PAYMENT"] } }, _count: { _all: true } }),
+      this.groupSum("fulfil", start, end, branch),
+      this.prisma.order.groupBy({
+        by: ["status"],
+        where: {
+          ...branchWhere,
+          status: { in: [...ACTIVE, "PENDING_PAYMENT"] },
+        },
+        _count: { _all: true },
+      }),
       this.prisma.order.findMany({
         where: { ...branchWhere, status: { in: [...ACTIVE] } },
-        orderBy: [{ scheduledFor: { sort: "asc", nulls: "first" } }, { placedAt: "asc" }],
+        orderBy: [
+          { scheduledFor: { sort: "asc", nulls: "first" } },
+          { placedAt: "asc" },
+        ],
         take: 8,
-        select: { id: true, orderNumber: true, status: true, fulfillmentType: true, grandTotal: true, placedAt: true, scheduledFor: true, customer: { select: { fullName: true } } },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          fulfillmentType: true,
+          grandTotal: true,
+          placedAt: true,
+          scheduledFor: true,
+          customer: { select: { fullName: true } },
+        },
       }),
     ]);
 
@@ -78,7 +146,11 @@ export class AdminDashboardController {
     const days = Array.from({ length: span }, (_, i) => {
       const day = addDays(from, i);
       const r = byDay.get(day);
-      return { date: day, orders: Number(r?.orders ?? 0), sales: (r?.sales ?? new Prisma.Decimal(0)).toFixed(2) };
+      return {
+        date: day,
+        orders: Number(r?.orders ?? 0),
+        sales: (r?.sales ?? new Prisma.Decimal(0)).toFixed(2),
+      };
     });
 
     return {
@@ -87,25 +159,58 @@ export class AdminDashboardController {
         totals: current,
         previous,
         series: days,
-        topProducts: top.map((t) => ({ name: t.name, quantity: Number(t.quantity), revenue: t.revenue.toFixed(2) })),
+        topProducts: top.map((t) => ({
+          name: t.name,
+          quantity: Number(t.quantity),
+          revenue: t.revenue.toFixed(2),
+        })),
         byPaymentMethod: byPayment,
         byChannel,
         byFulfillment,
-        liveOrders: Object.fromEntries(active.map((a) => [a.status, a._count._all])),
-        queue: recent.map((o) => ({ id: o.id, orderNumber: o.orderNumber, status: o.status, fulfillmentType: o.fulfillmentType, total: o.grandTotal.toFixed(2), customer: o.customer.fullName, placedAt: o.placedAt, scheduledFor: o.scheduledFor })),
-        notes: ["Online orders only. Counter (POS) sales are added in Phase 7."],
+        liveOrders: Object.fromEntries(
+          active.map((a) => [a.status, a._count._all]),
+        ),
+        queue: recent.map((o) => ({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          status: o.status,
+          fulfillmentType: o.fulfillmentType,
+          total: o.grandTotal.toFixed(2),
+          customer: o.customer.fullName,
+          placedAt: o.placedAt,
+          scheduledFor: o.scheduledFor,
+        })),
+        notes: ["Includes online orders and counter (POS) bills."],
       },
     };
   }
 
-  private async totals(start: Date, end: Date, branch: Prisma.Sql): Promise<Totals> {
-    const [row] = await this.prisma.$queryRaw<Array<{ orders: bigint; gross: Prisma.Decimal | null; refunds: Prisma.Decimal | null; cancelled: bigint }>>`
-      SELECT count(*) FILTER (WHERE o.status <> 'CANCELLED') AS orders,
-             sum(o.grand_total) FILTER (WHERE o.status <> 'CANCELLED') AS gross,
-             sum(o.amount_refunded) FILTER (WHERE o.status <> 'CANCELLED') AS refunds,
-             count(*) FILTER (WHERE o.status = 'CANCELLED') AS cancelled
-      FROM orders o WHERE o.placed_at >= ${start} AND o.placed_at < ${end} ${branch}`;
-    const newCustomers = await this.prisma.user.count({ where: { type: "CUSTOMER", createdAt: { gte: start, lt: end }, deletedAt: null } });
+  private async totals(
+    start: Date,
+    end: Date,
+    branch: Prisma.Sql,
+  ): Promise<Totals> {
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        orders: bigint;
+        gross: Prisma.Decimal | null;
+        refunds: Prisma.Decimal | null;
+        cancelled: bigint;
+      }>
+    >`
+      ${SALES_CTE}
+      SELECT count(*) FILTER (WHERE NOT o.cancelled) AS orders,
+             sum(o.grand_total) FILTER (WHERE NOT o.cancelled) AS gross,
+             sum(o.amount_refunded) FILTER (WHERE NOT o.cancelled) AS refunds,
+             count(*) FILTER (WHERE o.cancelled) AS cancelled
+      FROM sales o WHERE o.at >= ${start} AND o.at < ${end} ${branch}`;
+    const newCustomers = await this.prisma.user.count({
+      where: {
+        type: "CUSTOMER",
+        createdAt: { gte: start, lt: end },
+        deletedAt: null,
+      },
+    });
     const orders = Number(row?.orders ?? 0);
     const gross = row?.gross ?? new Prisma.Decimal(0);
     const refunds = row?.refunds ?? new Prisma.Decimal(0);
@@ -121,11 +226,23 @@ export class AdminDashboardController {
     };
   }
 
-  private async groupSum(column: "payment_provider" | "channel" | "fulfillment_type", start: Date, end: Date, branch: Prisma.Sql) {
-    const rows = await this.prisma.$queryRaw<Array<{ key: string | null; orders: bigint; sales: Prisma.Decimal }>>`
-      SELECT ${Prisma.raw(`o.${column}::text`)} AS key, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
-      FROM orders o WHERE o.placed_at >= ${start} AND o.placed_at < ${end} AND o.status <> 'CANCELLED' ${branch}
+  private async groupSum(
+    column: "pay" | "channel" | "fulfil",
+    start: Date,
+    end: Date,
+    branch: Prisma.Sql,
+  ) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ key: string | null; orders: bigint; sales: Prisma.Decimal }>
+    >`
+      ${SALES_CTE}
+      SELECT ${Prisma.raw(`o.${column}`)} AS key, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
+      FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND NOT o.cancelled ${branch}
       GROUP BY 1 ORDER BY sales DESC`;
-    return rows.map((r) => ({ key: r.key ?? "UNKNOWN", orders: Number(r.orders), sales: r.sales.toFixed(2) }));
+    return rows.map((r) => ({
+      key: r.key ?? "UNKNOWN",
+      orders: Number(r.orders),
+      sales: r.sales.toFixed(2),
+    }));
   }
 }
