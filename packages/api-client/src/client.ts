@@ -60,6 +60,7 @@ export interface RequestOptions {
   /** Skip the Authorization header (public endpoints that behave differently when signed in still get it by default). */
   anonymous?: boolean;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 }
 
 export function buildQuery(query?: RequestOptions["query"]): string {
@@ -144,7 +145,7 @@ export class HttpClient {
   }
 
   private raw(path: string, opts: RequestOptions): Promise<Response> {
-    const headers: Record<string, string> = { Accept: "application/json", ...this.options.headers };
+    const headers: Record<string, string> = { Accept: "application/json", ...this.options.headers, ...opts.headers };
     if (this.isNative) headers["X-Client-Platform"] = this.options.platform;
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
@@ -158,7 +159,29 @@ export class HttpClient {
     });
   }
 
+  /** For binary downloads (invoice PDFs): same auth handling, returns the body as a Blob. */
+  async blob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+    const res = await this.send(path, opts);
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { error?: ApiErrorBody } | null;
+      throw new ApiError(res.status, err?.error?.code ?? "HTTP_ERROR", err?.error?.message ?? `Request failed (${res.status})`);
+    }
+    return res.blob();
+  }
+
   async request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+    const res = await this.send(path, opts);
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    const json = text ? (JSON.parse(text) as unknown) : undefined;
+    if (!res.ok) {
+      const err = (json as { error?: ApiErrorBody } | undefined)?.error;
+      throw new ApiError(res.status, err?.code ?? "HTTP_ERROR", err?.message ?? `Request failed (${res.status})`, err?.details ?? null, err?.requestId);
+    }
+    return json as T;
+  }
+
+  private async send(path: string, opts: RequestOptions): Promise<Response> {
     let res = await this.raw(path, opts);
     if (res.status === 401 && !opts.anonymous) {
       // Expired access token, or none in memory yet (fresh page load with a refresh cookie).
@@ -171,14 +194,7 @@ export class HttpClient {
         this.options.onSessionExpired?.();
       }
     }
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const json = text ? (JSON.parse(text) as unknown) : undefined;
-    if (!res.ok) {
-      const err = (json as { error?: ApiErrorBody } | undefined)?.error;
-      throw new ApiError(res.status, err?.code ?? "HTTP_ERROR", err?.message ?? `Request failed (${res.status})`, err?.details ?? null, err?.requestId);
-    }
-    return json as T;
+    return res;
   }
 }
 

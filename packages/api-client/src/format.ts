@@ -1,4 +1,4 @@
-import type { Availability, DietType } from "./types";
+import type { Availability, DietType, FulfillmentType, OrderStatus, PaymentStatus } from "./types";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
@@ -37,4 +37,50 @@ export function formatPhone(phone: string | null | undefined): string {
   if (!phone) return "";
   const m = /^\+91(\d{5})(\d{5})$/.exec(phone);
   return m ? `+91 ${m[1]} ${m[2]}` : phone;
+}
+
+/** Customer-facing words for each order status (pickup orders say "Ready for pickup" / "Picked up"). */
+export function orderStatusLabel(status: OrderStatus, fulfillment: FulfillmentType = "DELIVERY"): string {
+  switch (status) {
+    case "PENDING_PAYMENT":
+      return "Waiting for payment";
+    case "PLACED":
+      return "Order placed";
+    case "CONFIRMED":
+      return "Confirmed";
+    case "ACCEPTED":
+      return "Accepted by the kitchen";
+    case "PREPARING":
+      return "Being prepared";
+    case "READY_FOR_PICKUP":
+      return fulfillment === "PICKUP" ? "Ready for pickup" : "Packed";
+    case "OUT_FOR_DELIVERY":
+      return "Out for delivery";
+    case "DELIVERED":
+      return fulfillment === "PICKUP" ? "Picked up" : "Delivered";
+    case "CANCELLED":
+      return "Cancelled";
+  }
+}
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  UNPAID: "Pay on delivery",
+  PENDING: "Payment pending",
+  PAID: "Paid",
+  PARTIALLY_REFUNDED: "Partly refunded",
+  REFUNDED: "Refunded",
+  FAILED: "Payment failed",
+};
+
+const istDateTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const istDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+
+/** "7 Dec, 4:30 pm" in IST. */
+export function formatDateTime(iso: string | Date | null | undefined): string {
+  return iso ? istDateTime.format(new Date(iso)) : "";
+}
+
+/** "2026-12-08" → "Tue, 8 Dec". */
+export function formatDay(date: string): string {
+  return istDay.format(new Date(`${date}T12:00:00+05:30`));
 }

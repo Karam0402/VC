@@ -2,7 +2,8 @@
 import { addressSchema } from "@erp/validation";
 import { formatPhone, type Address } from "@erp/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Field, FormError } from "@/components/field";
 import { api } from "@/lib/api";
 import { apiErrors, validate, type FieldErrors } from "@/lib/form";
@@ -14,13 +15,58 @@ const STATES = [
   "Ladakh", "Lakshadweep", "Puducherry",
 ];
 
-type FormState = { label: Address["label"]; recipientName: string; phone: string; addressLine1: string; addressLine2: string; landmark: string; city: string; state: string; pincode: string; isDefault: boolean };
+type FormState = { label: Address["label"]; recipientName: string; phone: string; addressLine1: string; addressLine2: string; landmark: string; city: string; state: string; pincode: string; isDefault: boolean; latitude?: number; longitude?: number };
 const empty: FormState = { label: "HOME", recipientName: "", phone: "", addressLine1: "", addressLine2: "", landmark: "", city: "", state: "", pincode: "", isDefault: false };
+
+/** Pin the address to the device's GPS position so delivery distance and charges are exact. */
+function LocationButton({ value, onChange }: { value: { latitude?: number; longitude?: number }; onChange: (v: { latitude: number; longitude: number }) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  const [message, setMessage] = useState<string | null>(null);
+  const pinned = value.latitude !== undefined && value.longitude !== undefined;
+  function locate() {
+    if (!("geolocation" in navigator)) return (setState("error"), setMessage("Your browser can't share location."));
+    setState("busy");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onChange({ latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) });
+        setState("idle");
+        setMessage(null);
+      },
+      (err) => {
+        setState("error");
+        setMessage(err.code === err.PERMISSION_DENIED ? "Location permission was denied. You can still save the address." : "Couldn't get your location. Try again outdoors or save without it.");
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <button type="button" className="btn-outline" onClick={locate} disabled={state === "busy"} data-testid="use-location">
+        {state === "busy" ? "Finding you…" : pinned ? "Update location pin" : "Use my current location"}
+      </button>
+      {pinned ? <span className="text-veg" data-testid="location-pinned">Location pinned ✓</span> : <span className="text-stone-500">Helps us work out the exact delivery charge</span>}
+      {message ? <span className="w-full text-red-700" role="alert">{message}</span> : null}
+    </div>
+  );
+}
 
 function AddressForm({ initial, onDone, onCancel }: { initial?: Address; onDone: () => void; onCancel: () => void }) {
   const [f, setF] = useState<FormState>(
     initial
-      ? { label: initial.label, recipientName: initial.recipientName, phone: initial.phone.replace(/^\+91/, ""), addressLine1: initial.addressLine1, addressLine2: initial.addressLine2 ?? "", landmark: initial.landmark ?? "", city: initial.city, state: initial.state, pincode: initial.pincode, isDefault: initial.isDefault }
+      ? {
+          label: initial.label,
+          recipientName: initial.recipientName,
+          phone: initial.phone.replace(/^\+91/, ""),
+          addressLine1: initial.addressLine1,
+          addressLine2: initial.addressLine2 ?? "",
+          landmark: initial.landmark ?? "",
+          city: initial.city,
+          state: initial.state,
+          pincode: initial.pincode,
+          isDefault: initial.isDefault,
+          latitude: initial.latitude ? Number(initial.latitude) : undefined,
+          longitude: initial.longitude ? Number(initial.longitude) : undefined,
+        }
       : empty,
   );
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -56,6 +102,7 @@ function AddressForm({ initial, onDone, onCancel }: { initial?: Address; onDone:
           </label>
         ))}
       </fieldset>
+      <LocationButton value={f} onChange={(pos) => setF({ ...f, ...pos })} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="recipientName" label="Recipient name" value={f.recipientName} onChange={set("recipientName")} error={errors.recipientName} autoComplete="name" />
         <Field id="aphone" label="Mobile number" type="tel" value={f.phone} onChange={set("phone")} error={errors.phone} autoComplete="tel-national" />
@@ -92,9 +139,20 @@ function AddressForm({ initial, onDone, onCancel }: { initial?: Address; onDone:
 }
 
 export default function AddressesPage() {
+  return (
+    <Suspense>
+      <Addresses />
+    </Suspense>
+  );
+}
+
+function Addresses() {
   const qc = useQueryClient();
+  const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next");
   const { data, isLoading } = useQuery({ queryKey: ["me", "addresses"], queryFn: api.me.addresses });
-  const [editing, setEditing] = useState<Address | "new" | null>(null);
+  const [editing, setEditing] = useState<Address | "new" | null>(params.get("new") ? "new" : null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["me", "addresses"] });
   const makeDefault = useMutation({ mutationFn: api.me.setDefaultAddress, onSuccess: refresh });
   const remove = useMutation({ mutationFn: api.me.deleteAddress, onSuccess: refresh });
@@ -109,7 +167,12 @@ export default function AddressesPage() {
           </button>
         ) : null}
       </div>
-      {editing !== null ? <AddressForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onDone={() => (setEditing(null), refresh())} /> : null}
+      {editing !== null ? <AddressForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? undefined : editing} onCancel={() => setEditing(null)} onDone={() => {
+            setEditing(null);
+            void refresh();
+            // Came here from checkout: go straight back.
+            if (next === "/checkout") router.push(next);
+          }} /> : null}
       {isLoading ? <div className="h-32 animate-pulse rounded-2xl bg-stone-100" /> : null}
       {data && !data.length && editing === null ? <p className="rounded-xl bg-cream-100 p-6 text-center text-stone-600">No saved addresses yet.</p> : null}
       <ul className="grid gap-3 sm:grid-cols-2">

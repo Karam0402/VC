@@ -52,6 +52,13 @@ export default async function globalSetup() {
   };
   for (const list of Object.values(opts)) for (const o of list) if (priced[o.name]) await apiCall(`/admin/cake-options/${o.id}`, { method: "PATCH", token, body: priced[o.name] });
 
+  // Store set-up for ordering: Pune branch, open all day (so tests don't depend on the clock), ₹40 delivery within 5 km.
+  await apiCall("/admin/store", { method: "PATCH", token, body: { latitude: 18.5204, longitude: 73.8567, acceptsOnlineOrders: true, deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 10, minOrderValue: "100.00", freeDeliveryAbove: "2000.00", pickupLeadMinutes: 0 } });
+  await apiCall("/admin/store/hours", { method: "PUT", token, body: { days: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, opensAt: "00:00", closesAt: "23:59" })) } });
+  await apiCall("/admin/store/delivery-rules", { token, body: { maxDistanceKm: 5, charge: "40.00" } });
+  const now = Date.now();
+  await apiCall("/admin/coupons", { token, body: { code: "E2E50", title: "₹50 off", discountType: "FIXED", discountValue: "50.00", minOrderValue: "300.00", startsAt: new Date(now - 60_000).toISOString(), expiresAt: new Date(now + 7 * 86_400_000).toISOString(), usageLimitPerUser: null } });
+
   const data: Catalogue = { cakeSlug: cake.slug, cakeId: cake.id, samosaSlug: samosa.slug, customCakeSlug: customCake.slug, bakeryCategorySlug: birthday.slug };
   writeFileSync("e2e/.catalogue.json", JSON.stringify(data, null, 2));
 }

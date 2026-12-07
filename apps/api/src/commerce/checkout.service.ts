@@ -22,6 +22,8 @@ export interface CheckoutComputation {
   slot: DeliveryTimeSlot | null;
   scheduledFor: Date | null;
   coupon: Coupon | null;
+  /** The code that was tried (from the request or saved on the cart), applied or not. */
+  couponCode: string | null;
   couponMessage: string | null;
   loyalty: { balance: number; pointValue: number; pointsPerRupee: number };
   intraState: boolean;
@@ -149,6 +151,7 @@ export class CheckoutService {
       slot,
       scheduledFor,
       coupon: priced.couponDiscount > 0 ? coupon : null,
+      couponCode: code,
       couponMessage,
       loyalty: { balance: user.loyaltyBalance, pointValue, pointsPerRupee: Number(settings?.loyaltyPointsPerRupee ?? 0) },
       intraState,
@@ -166,7 +169,7 @@ export class CheckoutService {
       canPlaceOrder: c.blockers.length === 0 && c.issues.length === 0 && c.lines.length > 0,
       fulfillment: { type: input.fulfillmentType, addressId: c.address?.id ?? null, distanceKm: c.distanceKm },
       schedule: { scheduledFor: c.scheduledFor, slot: c.slot ? { id: c.slot.id, label: c.slot.label } : null },
-      coupon: input.couponCode ? { code: input.couponCode, applied: !!c.coupon, message: c.couponMessage } : null,
+      coupon: c.couponCode ? { code: c.couponCode, applied: !!c.coupon, message: c.couponMessage } : null,
       loyalty: { balance: c.loyalty.balance, pointValue: r(c.loyalty.pointValue), pointsUsed: p.loyaltyPointsRedeemed, enabled: c.loyalty.pointValue > 0 },
       payment: { online: c.onlineEnabled, cod: c.codEnabled, razorpayKeyId: c.onlineEnabled ? this.gateway.publicKey : null },
       totals: {

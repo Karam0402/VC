@@ -33,7 +33,29 @@ import type {
   WishlistItem,
   CatalogType,
   Banner,
+  AppNotification,
+  CakeChoice,
+  Cart,
+  CheckoutInput,
+  CheckoutQuote,
+  Order,
+  OrderSummary,
+  PaymentHandoff,
+  SlotDay,
+  StoreInfo,
 } from "./types";
+
+/** Where a guest's cart token is kept (localStorage on the web, SecureStore/AsyncStorage on mobile). */
+export interface CartTokenStore {
+  get(): string | null | Promise<string | null>;
+  set(token: string | null): void | Promise<void>;
+}
+
+export function newIdempotencyKey(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 export interface UploadTicket {
   uploadUrl: string;
@@ -49,8 +71,16 @@ type Data<T> = { data: T };
 export type ProductQuery = Partial<Record<keyof In<typeof productQuerySchema>, string | number | boolean | undefined>>;
 
 /** Typed endpoint groups on top of HttpClient. One instance per app. */
-export function createApi(options: ClientOptions) {
+export function createApi(options: ClientOptions & { cartTokenStore?: CartTokenStore }) {
   const http = new HttpClient(options);
+  const cartStore = options.cartTokenStore;
+  /** Sends the guest cart token and keeps whatever token the server hands back (null once merged into an account). */
+  const cartCall = async (path: string, init: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {}) => {
+    const token = cartStore ? await cartStore.get() : null;
+    const res = await http.request<Data<Cart>>(path, { ...init, headers: token ? { "X-Cart-Token": token } : undefined });
+    if (cartStore && res.data.cartToken !== token) await cartStore.set(res.data.cartToken);
+    return res.data;
+  };
   const get = <T>(path: string, query?: Record<string, string | number | boolean | undefined | null>) => http.request<T>(path, { query });
   const unwrap = <T>(p: Promise<Data<T>>) => p.then((r) => r.data);
 
@@ -131,6 +161,41 @@ export function createApi(options: ClientOptions) {
       reviews: (productId: string, page = 1) => get<Paged<Review, { distribution: Record<string, number> }>>(`/products/${productId}/reviews`, { page }),
       cakeOptions: () => unwrap(get<Data<CakeOptions>>("/cake-options")),
       banners: (placement?: Banner["placement"]) => unwrap(get<Data<Banner[]>>("/banners", { placement })),
+    },
+
+    store: {
+      info: () => unwrap(get<Data<StoreInfo>>("/store")),
+      slots: (query: { date?: string; leadMinutes?: number } = {}) => unwrap(get<Data<SlotDay[]>>("/store/slots", query)),
+    },
+
+    cart: {
+      get: () => cartCall("/cart"),
+      add: (body: { variantId: string; quantity: number; addons?: Array<{ addonId: string; quantity: number }>; cake?: CakeChoice; notes?: string }) => cartCall("/cart/items", { method: "POST", body: { addons: [], ...body } }),
+      update: (itemId: string, quantity: number) => cartCall(`/cart/items/${itemId}`, { method: "PATCH", body: { quantity } }),
+      remove: (itemId: string) => cartCall(`/cart/items/${itemId}`, { method: "DELETE" }),
+      clear: () => cartCall("/cart", { method: "DELETE" }),
+      applyCoupon: (code: string) => cartCall("/cart/coupon", { method: "PUT", body: { code } }),
+      removeCoupon: () => cartCall("/cart/coupon", { method: "DELETE" }),
+    },
+
+    orders: {
+      quote: (body: CheckoutInput) => unwrap(http.request<Data<CheckoutQuote>>("/checkout/quote", { method: "POST", body })),
+      /** Pass the same key when retrying after a network error, so the order is never placed twice. */
+      place: (body: { checkout: CheckoutInput; paymentMethod: "ONLINE" | "COD" }, idempotencyKey: string) =>
+        unwrap(http.request<Data<{ order: Order; payment: PaymentHandoff | null }>>("/orders", { method: "POST", body, idempotencyKey })),
+      list: (query: { status?: "active" | "past" | "all"; page?: number; pageSize?: number } = {}) => get<Paged<OrderSummary>>("/orders", query),
+      get: (id: string) => unwrap(get<Data<Order>>(`/orders/${id}`)),
+      pay: (id: string) => unwrap(http.request<Data<PaymentHandoff>>(`/orders/${id}/pay`, { method: "POST" })),
+      verifyPayment: (id: string, body: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) => unwrap(http.request<Data<Order>>(`/orders/${id}/payments/verify`, { method: "POST", body })),
+      cancel: (id: string, reason: string) => unwrap(http.request<Data<Order>>(`/orders/${id}/cancel`, { method: "POST", body: { reason } })),
+      reorder: (id: string) => unwrap(http.request<Data<{ cart: Cart; skipped: string[] }>>(`/orders/${id}/reorder`, { method: "POST" })),
+      /** GST invoice PDF, available once the order is delivered. */
+      invoice: (id: string) => http.blob(`/orders/${id}/invoice.pdf`),
+    },
+
+    notifications: {
+      list: (page = 1) => get<{ data: AppNotification[]; meta: Paged<unknown>["meta"] & { unread: number } }>("/me/notifications", { page }),
+      markRead: () => http.request<void>("/me/notifications/read", { method: "POST" }),
     },
   };
 }

@@ -262,3 +262,190 @@ export interface Review {
 }
 
 export type WishlistItem = ProductListItem & { addedAt: string };
+
+// -------------------------------------------------------------------- commerce
+
+export interface CakeChoice {
+  flavourId: string;
+  weightId: string;
+  eggPreferenceId?: string;
+  shapeId?: string;
+  designId?: string;
+  messageOnCake?: string;
+  referenceImageUrl?: string;
+  instructions?: string;
+}
+
+export interface CartLine {
+  id: string;
+  productId: string;
+  productName: string;
+  productSlug: string;
+  imageUrl: string | null;
+  dietType: DietType;
+  variantId: string;
+  variantName: string;
+  quantity: number;
+  unitPrice: string;
+  addons: Array<{ addonId: string; name: string; unitPrice: string; quantity: number }>;
+  cake: { flavour: string; weightKg: string; isEggless: boolean; shape: string; design: string | null; messageOnCake: string | null; customizationCharge: string } | null;
+  notes: string | null;
+  unitTotal: string;
+  lineTotal: string;
+}
+
+export interface LineIssue {
+  itemId: string;
+  code: string;
+  message: string;
+}
+
+export interface Cart {
+  cartToken: string | null;
+  items: CartLine[];
+  issues: LineIssue[];
+  coupon: { code: string; applied: boolean; message: string | null } | null;
+  itemCount: number;
+  totals: { subtotal: string; discount: string; tax: string; roundOff: string; total: string; taxIncluded: boolean; note: string } | null;
+}
+
+export type FulfillmentType = "DELIVERY" | "PICKUP";
+export type OrderStatus = "PENDING_PAYMENT" | "PLACED" | "CONFIRMED" | "ACCEPTED" | "PREPARING" | "READY_FOR_PICKUP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+export type PaymentStatus = "UNPAID" | "PENDING" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "FAILED";
+
+export interface CheckoutInput {
+  fulfillmentType: FulfillmentType;
+  addressId?: string;
+  scheduledDate?: string;
+  slotId?: string;
+  couponCode?: string;
+  loyaltyPoints?: number;
+  notes?: string;
+}
+
+export interface CheckoutQuote {
+  items: CartLine[];
+  issues: LineIssue[];
+  blockers: string[];
+  canPlaceOrder: boolean;
+  fulfillment: { type: FulfillmentType; addressId: string | null; distanceKm: number | null };
+  schedule: { scheduledFor: string | null; slot: { id: string; label: string } | null };
+  coupon: { code: string; applied: boolean; message: string | null } | null;
+  loyalty: { balance: number; pointValue: string; pointsUsed: number; enabled: boolean };
+  payment: { online: boolean; cod: boolean; razorpayKeyId: string | null };
+  totals: {
+    subtotal: string;
+    couponDiscount: string;
+    loyaltyDiscount: string;
+    customizationCharge: string;
+    taxable: string;
+    cgst: string;
+    sgst: string;
+    igst: string;
+    tax: string;
+    deliveryCharge: string;
+    slotCharge: string;
+    roundOff: string;
+    total: string;
+  };
+}
+
+export interface PaymentHandoff {
+  provider: "RAZORPAY";
+  keyId: string;
+  razorpayOrderId: string;
+  /** Paise, as Razorpay Checkout expects. */
+  amount: number;
+  currency: string;
+  orderNumber: string;
+}
+
+export interface OrderItem {
+  id: string;
+  productVariantId: string;
+  productName: string;
+  variantName: string;
+  quantity: number;
+  unitPrice: string;
+  addons: Array<{ name: string; unitPrice: string; quantity: number }>;
+  cake: { flavour: string; weightKg: string; isEggless: boolean; shape: string | null; design: string | null; messageOnCake: string | null; referenceImageUrl: string | null; instructions: string | null } | null;
+  notes: string | null;
+  lineTotal: string;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  paymentProvider: "RAZORPAY" | "CASH_ON_DELIVERY" | string;
+  fulfillmentType: FulfillmentType;
+  channel: string;
+  deliveryAddress: { recipientName: string; phone: string; addressLine1: string; addressLine2: string | null; landmark: string | null; city: string; state: string; pincode: string } | null;
+  scheduledFor: string | null;
+  slot: string | null;
+  couponCode: string | null;
+  notes: string | null;
+  items: OrderItem[];
+  totals: { subtotal: string; couponDiscount: string; loyaltyDiscount: string; taxable: string; cgst: string; sgst: string; igst: string; tax: string; deliveryCharge: string; roundOff: string; total: string; paid: string; refunded: string };
+  loyalty: { redeemed: number; earned: number };
+  tracking: { steps: Array<{ status: OrderStatus; at: string | null; done: boolean }>; cancelled: { at: string; reason: string | null; by: string | null } | null };
+  deliveryPartner: { name: string; phone: string | null } | null;
+  canCancel: boolean;
+  canPay: boolean;
+  invoice: { number: string; issuedAt: string } | null;
+  refunds: Array<{ amount: string; status: string; reason: string; createdAt: string }>;
+  placedAt: string | null;
+  createdAt: string;
+}
+
+export interface OrderSummary {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  fulfillmentType: FulfillmentType;
+  total: string;
+  itemCount: number;
+  summary: string;
+  scheduledFor: string | null;
+  createdAt: string;
+}
+
+export interface StoreInfo {
+  name: string;
+  branch: { name: string; addressLine1: string; city: string; state: string; pincode: string; phone: string | null; latitude: string | null; longitude: string | null };
+  openNow: boolean;
+  hours: Array<{ dayOfWeek: number; opensAt: string; closesAt: string; isClosed: boolean }>;
+  acceptsOnlineOrders: boolean;
+  delivery: { enabled: boolean; radiusKm: string; freeDeliveryAbove: string | null };
+  pickup: { enabled: boolean; leadMinutes: number };
+  minOrderValue: string;
+  loyalty: { pointValue: string; pointsPerRupee: number };
+  contact: { phone: string | null; whatsapp: string | null; email: string | null };
+}
+
+export interface SlotView {
+  id: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  extraCharge: string;
+  available: boolean;
+  reason?: "FULL" | "TOO_SOON" | "CLOSED";
+}
+
+export interface SlotDay {
+  date: string;
+  slots: SlotView[];
+}
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string;
+}

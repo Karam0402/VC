@@ -1,9 +1,11 @@
 "use client";
 import { ApiError, formatPaise, type CakeOption, type CakeOptions, type ProductDetail } from "@erp/api-client";
 import { perKgFromVariant, quoteCustomCake, type CakeOptionKind } from "@erp/shared-types";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "./auth-context";
+import { errorMessage, useCart } from "./cart";
 
 const STEPS: Array<{ type: CakeOptionKind; title: string; required: boolean }> = [
   { type: "FLAVOUR", title: "Flavour", required: true },
@@ -52,6 +54,8 @@ export function CakeBuilder({ options, bases, initialBase }: { options: CakeOpti
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  const { add } = useCart();
+  const [added, setAdded] = useState(false);
   const base = bases.find((b) => b.slug === baseSlug);
   const find = (t: CakeOptionKind) => options[t]?.find((o) => o.id === picked[t]);
   const designNeedsImage = /photo|reference/i.test(find("DESIGN")?.name ?? "");
@@ -71,6 +75,29 @@ export function CakeBuilder({ options, bases, initialBase }: { options: CakeOpti
   }, [picked, base]);
 
   const missing = STEPS.filter((s) => s.required && options[s.type]?.length && !picked[s.type]).map((s) => s.title);
+  const variant = base?.variants.find((x) => x.isDefault) ?? base?.variants[0];
+
+  function addToCart() {
+    if (!variant || !picked.FLAVOUR || !picked.WEIGHT) return;
+    setAdded(false);
+    add.mutate(
+      {
+        variantId: variant.id,
+        quantity: 1,
+        cake: {
+          flavourId: picked.FLAVOUR,
+          weightId: picked.WEIGHT,
+          eggPreferenceId: picked.EGG_PREFERENCE,
+          shapeId: picked.SHAPE,
+          designId: picked.DESIGN,
+          messageOnCake: message.trim() || undefined,
+          referenceImageUrl: reference?.url,
+          instructions: instructions.trim() || undefined,
+        },
+      },
+      { onSuccess: () => setAdded(true) },
+    );
+  }
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -195,9 +222,23 @@ export function CakeBuilder({ options, bases, initialBase }: { options: CakeOpti
             <p className="text-sm text-stone-500">Pick a flavour and weight to see the price.</p>
           )}
           {missing.length ? <p className="text-xs text-stone-500">Still to choose: {missing.join(", ")}</p> : null}
-          <button type="button" className="btn-primary w-full" disabled title="Online ordering is being switched on">
-            Add to cart
+          <button type="button" className="btn-primary w-full" data-testid="cake-add" disabled={!quote || missing.length > 0 || !variant || add.isPending || (designNeedsImage && !reference)} onClick={addToCart}>
+            {add.isPending ? "Adding…" : "Add to cart"}
           </button>
+          {designNeedsImage && !reference ? <p className="text-xs text-stone-500">Upload a photo for this design first.</p> : null}
+          {added ? (
+            <p className="rounded-lg bg-veg/10 p-3 text-sm text-veg" role="status">
+              Your cake is in the cart.{" "}
+              <Link href="/cart" className="font-semibold underline">
+                View cart
+              </Link>
+            </p>
+          ) : null}
+          {add.isError ? (
+            <p className="text-sm text-red-700" role="alert">
+              {errorMessage(add.error)}
+            </p>
+          ) : null}
           {base?.advanceOrderHours ? <p className="text-xs text-stone-500">Custom cakes need {base.advanceOrderHours} hours notice.</p> : null}
         </div>
       </aside>

@@ -3,9 +3,10 @@ import { availabilityMessage, formatINR, type ProductDetail } from "@erp/api-cli
 import { rupeesToPaise } from "@erp/shared-types";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { errorMessage, useCart } from "./cart";
 import { Price } from "./price";
 
-/** Variant, add-on and quantity selection with a live total. Ordering is wired in Phase 5 (cart). */
+/** Variant, add-on and quantity selection with a live total, and Add to cart. */
 export function ProductOptions({ product }: { product: ProductDetail }) {
   const [variantId, setVariantId] = useState(product.variants.find((v) => v.isDefault)?.id ?? product.variants[0]?.id);
   const [addons, setAddons] = useState<Record<string, number>>({});
@@ -13,6 +14,17 @@ export function ProductOptions({ product }: { product: ProductDetail }) {
   const variant = product.variants.find((v) => v.id === variantId);
   const maxQty = product.maxQtyPerOrder ?? 20;
   const unavailable = availabilityMessage(product.availability);
+  const { add } = useCart();
+  const [added, setAdded] = useState(false);
+
+  function addToCart() {
+    if (!variant) return;
+    setAdded(false);
+    add.mutate(
+      { variantId: variant.id, quantity: qty, addons: Object.entries(addons).filter(([, n]) => n > 0).map(([addonId, quantity]) => ({ addonId, quantity })) },
+      { onSuccess: () => setAdded(true) },
+    );
+  }
 
   const groups = useMemo(() => {
     const g = new Map<string, typeof product.addons>();
@@ -99,10 +111,23 @@ export function ProductOptions({ product }: { product: ProductDetail }) {
             +
           </button>
         </div>
-        <button type="button" className="btn-primary flex-1 sm:flex-none" disabled data-testid="add-to-cart" title="Online ordering is being switched on">
-          {unavailable ?? `Add to cart · ${formatINR(totalPaise / 100)}`}
+        <button type="button" className="btn-primary flex-1 sm:flex-none" disabled={!!unavailable || !variant || add.isPending} data-testid="add-to-cart" onClick={addToCart}>
+          {unavailable ?? (add.isPending ? "Adding…" : `Add to cart · ${formatINR(totalPaise / 100)}`)}
         </button>
       </div>
+      {added ? (
+        <p className="rounded-lg bg-veg/10 p-3 text-sm text-veg" role="status" data-testid="added">
+          Added to your cart.{" "}
+          <Link href="/cart" className="font-semibold underline">
+            View cart
+          </Link>
+        </p>
+      ) : null}
+      {add.isError ? (
+        <p className="text-sm text-red-700" role="alert">
+          {errorMessage(add.error)}
+        </p>
+      ) : null}
       <p className="text-xs text-stone-500" data-testid="line-total">
         Total {formatINR(totalPaise / 100)} incl. add-ons · taxes calculated at checkout
       </p>

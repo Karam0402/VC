@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useAuth } from "./auth-context";
+import { CartBadge } from "./cart";
 
 const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
 
@@ -52,6 +53,7 @@ export function Header() {
           <SearchBox className="ml-auto hidden w-72 sm:block" />
         </Suspense>
         <div className="ml-auto flex items-center gap-1 sm:ml-0">
+          <CartBadge />
           {status === "signedIn" ? (
             <>
               <Link href="/account/wishlist" className="btn-ghost" aria-label="Wishlist">
