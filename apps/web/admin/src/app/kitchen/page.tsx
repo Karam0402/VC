@@ -124,7 +124,7 @@ export default function KitchenPage() {
           {rows.map((t) => (
             <TicketCard key={t.id} t={t} canBump={canBump} onRecall={t.status === "SERVED" ? () => bump.mutate({ id: t.id, action: "recall" }) : undefined} />
           ))}
-          {rows.length === 0 ? <p className="text-stone-400">Nothing handed over in the last two hours.</p> : null}
+          {rows.length === 0 ? <p className="text-stone-500">Nothing handed over in the last two hours.</p> : null}
         </div>
       ) : (
         <div className="grid flex-1 gap-3 p-4 lg:grid-cols-3">
@@ -145,7 +145,7 @@ export default function KitchenPage() {
           })}
         </div>
       )}
-      {view === "active" && tickets.data?.meta.scheduledLater ? <p className="px-4 pb-3 text-sm text-stone-400">{tickets.data.meta.scheduledLater} more scheduled for later. They appear two hours before they are due.</p> : null}
+      {view === "active" && tickets.data?.meta.scheduledLater ? <p className="px-4 pb-3 text-sm text-stone-500">{tickets.data.meta.scheduledLater} more scheduled for later. They appear two hours before they are due.</p> : null}
     </div>
   );
 }
@@ -166,7 +166,7 @@ function TicketCard({ t, canBump, action, busy, onBump, onRecall, onToggle }: { 
       <ul className="my-2 space-y-1">
         {t.items.map((i) => (
           <li key={i.id}>
-            <button type="button" disabled={!onToggle || !canBump} className={`w-full rounded px-1 text-left ${i.done ? "text-stone-400 line-through" : ""}`} aria-pressed={i.done} onClick={() => onToggle?.(i.id)}>
+            <button type="button" disabled={!onToggle || !canBump} className={`w-full rounded px-1 text-left ${i.done ? "text-stone-500 line-through" : ""}`} aria-pressed={i.done} onClick={() => onToggle?.(i.id)}>
               <span className="font-semibold">{i.quantity} ×</span> {i.name}
               {i.notes ? <span className="block text-sm text-amber-800">{i.notes}</span> : null}
             </button>

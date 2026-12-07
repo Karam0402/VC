@@ -32,7 +32,7 @@ export function ImageInput({ id, label, value, onChange, purpose, error, hint }:
         {label}
       </span>
       <div className="flex items-center gap-3">
-        {value ? <img src={value} alt="" className="h-16 w-24 rounded border border-stone-200 object-cover" /> : <div className="grid h-16 w-24 place-items-center rounded border border-dashed border-stone-300 text-xs text-stone-400">No image</div>}
+        {value ? <img src={value} alt="" className="h-16 w-24 rounded border border-stone-200 object-cover" /> : <div className="grid h-16 w-24 place-items-center rounded border border-dashed border-stone-300 text-xs text-stone-500">No image</div>}
         <input
           ref={ref}
           id={id}

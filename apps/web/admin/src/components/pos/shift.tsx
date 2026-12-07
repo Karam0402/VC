@@ -56,7 +56,7 @@ export function OpenShift({ boot }: { boot: PosBootstrap }) {
                 {boot.terminals.map((t) => (
                   <label
                     key={t.id}
-                    className={`flex items-center gap-3 rounded-lg border p-3 text-sm ${t.openBy ? "border-stone-200 text-stone-400" : terminalId === t.id ? "border-brand-400 bg-brand-50" : "border-stone-300"}`}
+                    className={`flex items-center gap-3 rounded-lg border p-3 text-sm ${t.openBy ? "border-stone-200 text-stone-500" : terminalId === t.id ? "border-brand-400 bg-brand-50" : "border-stone-300"}`}
                   >
                     <input type="radio" name="till" value={t.id} checked={terminalId === t.id} disabled={!!t.openBy} onChange={() => setTerminalId(t.id)} />
                     <span className="font-medium">{t.name}</span>

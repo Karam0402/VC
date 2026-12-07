@@ -166,7 +166,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
           </p>
         ) : null}
         <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Categories">
-          <button type="button" aria-pressed={!category} className={`chip ${!category ? "border-brand-500 bg-brand-500 text-white" : "border-stone-300 bg-white"}`} onClick={() => setCategory(null)}>
+          <button type="button" aria-pressed={!category} className={`chip ${!category ? "border-brand-500 bg-brand-600 text-white" : "border-stone-300 bg-white"}`} onClick={() => setCategory(null)}>
             All
           </button>
           {catalog.data?.categories.map((c) => (
@@ -174,7 +174,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
               key={c.id}
               type="button"
               aria-pressed={category === c.id}
-              className={`chip whitespace-nowrap ${category === c.id ? "border-brand-500 bg-brand-500 text-white" : "border-stone-300 bg-white"}`}
+              className={`chip whitespace-nowrap ${category === c.id ? "border-brand-500 bg-brand-600 text-white" : "border-stone-300 bg-white"}`}
               onClick={() => setCategory(c.id)}
             >
               {c.name}

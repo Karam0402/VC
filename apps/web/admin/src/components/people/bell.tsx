@@ -60,7 +60,7 @@ export function NotificationBell() {
                 <>
                   <span className={`block text-sm ${n.readAt ? "text-stone-600" : "font-semibold text-stone-900"}`}>{n.title}</span>
                   <span className="block text-xs text-stone-600">{n.body}</span>
-                  <span className="block text-[11px] text-stone-400">{formatDateTime(n.createdAt)}</span>
+                  <span className="block text-[11px] text-stone-500">{formatDateTime(n.createdAt)}</span>
                 </>
               );
               const onClick = () => {

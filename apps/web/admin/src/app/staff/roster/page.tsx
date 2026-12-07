@@ -86,7 +86,7 @@ export default function RosterPage() {
                       <td key={d} className={`td p-1 ${d === today ? "bg-brand-50/40" : ""}`}>
                         <div className="space-y-1">
                           {mine.map((s) => (
-                            <button key={s.id} type="button" onClick={() => setOpen(s)} className={`block w-full rounded-md border px-1.5 py-1 text-left text-xs ${s.status === "CANCELLED" ? "border-stone-200 text-stone-400 line-through" : "border-brand-200 bg-white hover:border-brand-400"}`} data-testid="shift">
+                            <button key={s.id} type="button" onClick={() => setOpen(s)} className={`block w-full rounded-md border px-1.5 py-1 text-left text-xs ${s.status === "CANCELLED" ? "border-stone-200 text-stone-500 line-through" : "border-brand-200 bg-white hover:border-brand-400"}`} data-testid="shift">
                               <span className="font-medium tabular-nums">
                                 {s.startTime}–{s.endTime}
                               </span>
@@ -95,7 +95,7 @@ export default function RosterPage() {
                             </button>
                           ))}
                           {manage && d >= today ? (
-                            <button type="button" className="block w-full rounded-md px-1 py-0.5 text-xs text-stone-400 hover:bg-stone-100 hover:text-stone-700" aria-label={`Add a shift for ${p.fullName ?? p.employeeCode} on ${dayLabel(d)}`} onClick={() => setAdding({ staffId: p.id, date: d })}>
+                            <button type="button" className="block w-full rounded-md px-1 py-0.5 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700" aria-label={`Add a shift for ${p.fullName ?? p.employeeCode} on ${dayLabel(d)}`} onClick={() => setAdding({ staffId: p.id, date: d })}>
                               +
                             </button>
                           ) : null}

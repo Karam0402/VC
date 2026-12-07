@@ -11,7 +11,7 @@ export function Price({ selling, mrp, from = false, size = "md" }: { selling: st
       </span>
       {off > 0 ? (
         <>
-          <span className="text-sm text-stone-400 line-through">{formatINR(mrp)}</span>
+          <span className="text-sm text-stone-500 line-through">{formatINR(mrp)}</span>
           <span className="text-xs font-semibold text-veg">{off}% off</span>
         </>
       ) : null}

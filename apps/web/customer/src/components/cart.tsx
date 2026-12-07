@@ -38,13 +38,15 @@ export function CartBadge() {
   const { cart } = useCart();
   const n = cart?.itemCount ?? 0;
   return (
-    <Link href="/cart" className="btn-ghost relative" aria-label={`Cart, ${n} item${n === 1 ? "" : "s"}`} data-testid="cart-link">
+    <Link href="/cart" className="btn-ghost relative" data-testid="cart-link">
       <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M6 6h15l-1.5 9h-12L6 6Zm0 0L5 3H2m6 18a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm10 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="hidden lg:inline">Cart</span>
+      {/* The link reads "Cart, 2 items": the word is visible on wide screens, the count is for screen readers. */}
+      <span className="sr-only lg:not-sr-only">Cart</span>
+      <span className="sr-only">{`, ${n} item${n === 1 ? "" : "s"}`}</span>
       {n > 0 ? (
-        <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-brand-500 px-1 text-xs font-bold text-white" data-testid="cart-count">
+        <span aria-hidden className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-brand-700 px-1 text-xs font-bold text-white" data-testid="cart-count">
           {n}
         </span>
       ) : null}

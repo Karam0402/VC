@@ -108,7 +108,7 @@ export default function RolesPage() {
                   <li key={r.id}>
                     <button type="button" aria-current={r.id === role?.id} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${r.id === role?.id ? "bg-brand-50 font-semibold text-brand-700" : "hover:bg-stone-50"}`} onClick={() => setSelected(r.id)}>
                       {r.name}
-                      <span className="block text-xs font-normal text-stone-500">
+                      <span className="block text-xs font-normal text-stone-600">
                         {r.userCount} staff · {r.permissions.length} permissions
                       </span>
                     </button>

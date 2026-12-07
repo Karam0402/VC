@@ -30,7 +30,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <nav aria-label="Main" className="space-y-5 p-3">
       {groups.map((g) => (
         <div key={g || "main"}>
-          {g ? <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-stone-400 uppercase">{g}</p> : null}
+          {g ? <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-stone-500 uppercase">{g}</p> : null}
           {items
             .filter((i) => i.group === g)
             .map((i) => (
@@ -61,7 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-3 text-sm">
             <NotificationBell />
             <span className="hidden text-stone-600 sm:inline" data-testid="staff-name">
-              {user?.fullName ?? user?.email} <span className="text-stone-400">· {user?.roles.join(", ")}</span>
+              {user?.fullName ?? user?.email} <span className="text-stone-500">· {user?.roles.join(", ")}</span>
             </span>
             <button type="button" className="btn-outline" onClick={signOut}>
               Sign out

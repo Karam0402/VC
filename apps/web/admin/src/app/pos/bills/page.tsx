@@ -76,7 +76,7 @@ export default function BillsPage() {
                       </button>
                     </td>
                     <td className="td text-stone-600">{istTime(s.completedAt ?? s.createdAt)}</td>
-                    <td className="td">{s.customer ? s.customer.name || formatPhone(s.customer.phone) : <span className="text-stone-400">Walk-in</span>}</td>
+                    <td className="td">{s.customer ? s.customer.name || formatPhone(s.customer.phone) : <span className="text-stone-500">Walk-in</span>}</td>
                     <td className="td text-stone-600">{[...new Set(s.payments.map((p) => METHOD_LABEL[p.method]))].join(" + ")}</td>
                     <td className="td text-right tabular-nums">{formatINR(s.totals.total)}</td>
                     <td className="td">

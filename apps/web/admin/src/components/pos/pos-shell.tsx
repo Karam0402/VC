@@ -23,7 +23,7 @@ export function PosShell({ children }: { children: ReactNode }) {
               key={t.href}
               href={t.href}
               aria-current={path === t.href ? "page" : undefined}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${path === t.href ? "bg-brand-500 text-white" : "text-stone-700 hover:bg-stone-100"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${path === t.href ? "bg-brand-600 text-white" : "text-stone-700 hover:bg-stone-100"}`}
             >
               {t.label}
             </Link>

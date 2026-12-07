@@ -50,7 +50,7 @@ function LoginForm() {
         <button className="btn-primary w-full" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        {status === "signedOut" ? null : <p className="text-center text-xs text-stone-400">Checking your session…</p>}
+        {status === "signedOut" ? null : <p className="text-center text-xs text-stone-500">Checking your session…</p>}
       </form>
     </div>
   );

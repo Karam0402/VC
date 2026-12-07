@@ -88,7 +88,7 @@ export default function AttendancePage() {
                         {c.late ? <span className="block font-semibold text-red-700">Late</span> : null}
                       </>
                     );
-                    const cls = `block w-full rounded-md border px-1.5 py-1 text-left text-xs ${c.status ? CELL[c.status] : "border-transparent text-stone-400"}`;
+                    const cls = `block w-full rounded-md border px-1.5 py-1 text-left text-xs ${c.status ? CELL[c.status] : "border-transparent text-stone-500"}`;
                     return (
                       <td key={c.date} className="td p-1">
                         {manage && c.date <= today ? (

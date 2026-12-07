@@ -86,7 +86,7 @@ export function DailyColumns({ title, points, format, testId }: { title: string;
                     />
                   ) : null}
                   {/* Hit target: the whole column slot, bigger than the mark. */}
-                  <rect x={pad.l + i * slot} y={pad.t} width={slot} height={ih} fill="transparent" tabIndex={0} aria-label={`${tick(p.date, 2)}: ${format(p.value)}`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} />
+                  <rect x={pad.l + i * slot} y={pad.t} width={slot} height={ih} fill="transparent" tabIndex={0} role="img" aria-label={`${tick(p.date, 2)}: ${format(p.value)}`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} />
                   {i % every === 0 ? (
                     <text x={pad.l + i * slot + slot / 2} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--text-secondary)">
                       {tick(p.date, points.length)}

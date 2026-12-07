@@ -27,11 +27,11 @@ function Tracking({ order }: { order: Order }) {
         return (
           <li key={s.status} className="flex gap-3" data-done={s.done}>
             <div className="flex flex-col items-center">
-              <span className={`grid size-6 place-items-center rounded-full text-xs font-bold ${s.done ? "bg-brand-500 text-white" : "border-2 border-stone-300 bg-white"} ${current ? "ring-4 ring-brand-100" : ""}`}>{s.done ? "✓" : ""}</span>
+              <span className={`grid size-6 place-items-center rounded-full text-xs font-bold ${s.done ? "bg-brand-600 text-white" : "border-2 border-stone-300 bg-white"} ${current ? "ring-4 ring-brand-100" : ""}`}>{s.done ? "✓" : ""}</span>
               {i < order.tracking.steps.length - 1 ? <span className={`w-0.5 flex-1 ${order.tracking.steps[i + 1]?.done ? "bg-brand-500" : "bg-stone-200"}`} /> : null}
             </div>
             <div className="pb-5">
-              <p className={`text-sm ${current ? "font-semibold" : s.done ? "" : "text-stone-400"}`}>{orderStatusLabel(s.status, order.fulfillmentType)}</p>
+              <p className={`text-sm ${current ? "font-semibold" : s.done ? "" : "text-stone-500"}`}>{orderStatusLabel(s.status, order.fulfillmentType)}</p>
               {s.at ? <p className="text-xs text-stone-500">{formatDateTime(s.at)}</p> : null}
             </div>
           </li>

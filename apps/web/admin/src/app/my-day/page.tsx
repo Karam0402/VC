@@ -123,7 +123,7 @@ export default function MyDayPage() {
                   <li key={t.id} className="flex items-start gap-3 py-3" data-testid="my-task">
                     <input type="checkbox" className="mt-1 size-5" aria-label={`Mark "${t.title}" done`} checked={t.status === "DONE"} disabled={task.isPending} onChange={(e) => task.mutate({ id: t.id, status: e.target.checked ? "DONE" : "TODO" })} />
                     <div className="min-w-0 flex-1">
-                      <p className={`font-medium ${t.status === "DONE" ? "text-stone-400 line-through" : ""}`}>{t.title}</p>
+                      <p className={`font-medium ${t.status === "DONE" ? "text-stone-500 line-through" : ""}`}>{t.title}</p>
                       {t.description ? <p className="text-sm text-stone-600">{t.description}</p> : null}
                       <p className="mt-0.5 text-xs text-stone-500">
                         {t.priority !== "NORMAL" ? <Pill tone={t.priority === "URGENT" ? "red" : t.priority === "HIGH" ? "amber" : "stone"}>{PRIORITY_LABEL[t.priority]}</Pill> : null} {t.dueAt ? <span className={t.overdue ? "font-semibold text-red-700" : ""}>Due {formatDateTime(t.dueAt)}</span> : null} {t.createdBy ? `· from ${t.createdBy}` : null}

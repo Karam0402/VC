@@ -34,7 +34,7 @@ export default async function MenuPage({ params, searchParams }: Props) {
           {categories.map((c) => (
             <Link key={c.id} href={`/c/${c.slug}`} className="chip shrink-0 border-stone-300 hover:border-brand-400">
               {c.name}
-              <span className="ml-1 text-xs text-stone-400">{c.productCount}</span>
+              <span className="ml-1 text-xs text-stone-500">{c.productCount}</span>
             </Link>
           ))}
         </nav>

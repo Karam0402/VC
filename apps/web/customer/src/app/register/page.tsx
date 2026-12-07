@@ -46,7 +46,7 @@ function RegisterForm() {
       </button>
       <p className="text-center text-sm text-stone-600">
         Already have an account?{" "}
-        <Link href="/login" className="text-brand-700 hover:underline">
+        <Link href="/login" className="text-brand-700 underline">
           Sign in
         </Link>
       </p>

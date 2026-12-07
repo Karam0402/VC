@@ -59,7 +59,7 @@ export default function TasksPage() {
                     </button>
                     {t.description ? <span className="block max-w-md truncate text-xs text-stone-500">{t.description}</span> : null}
                   </td>
-                  <td className="td">{t.assignee?.name ?? <span className="text-stone-400">Anyone</span>}</td>
+                  <td className="td">{t.assignee?.name ?? <span className="text-stone-500">Anyone</span>}</td>
                   <td className="td">
                     <Pill tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABEL[t.priority]}</Pill>
                   </td>

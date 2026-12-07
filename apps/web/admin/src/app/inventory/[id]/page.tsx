@@ -89,7 +89,7 @@ export default function StockItemPage() {
                 <td className="td text-xs">{b.manufacturedAt ? formatDateTime(b.manufacturedAt) : "—"}</td>
                 <td className="td text-xs">{b.expiresAt ? formatDateTime(b.expiresAt) : "No expiry"}</td>
                 <td className="td text-right tabular-nums">
-                  {qty(b.remaining)} <span className="text-stone-400">of {qty(b.initial, i.unitLabel)}</span>
+                  {qty(b.remaining)} <span className="text-stone-500">of {qty(b.initial, i.unitLabel)}</span>
                 </td>
                 <td className="td text-right tabular-nums">{b.unitCost ? formatINR(b.unitCost) : "—"}</td>
               </tr>

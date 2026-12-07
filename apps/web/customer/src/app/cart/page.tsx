@@ -172,8 +172,10 @@ export default function CartPage() {
                   {formatINR(cart.totals.total)}
                 </dd>
               </div>
-              <p className="text-xs text-stone-500">{cart.totals.taxIncluded ? "Prices include GST. " : ""}{cart.totals.note}.</p>
             </dl>
+          ) : null}
+          {cart.totals ? (
+            <p className="text-xs text-stone-500">{cart.totals.taxIncluded ? "Prices include GST. " : ""}{cart.totals.note}.</p>
           ) : null}
           {blocking ? <p className="text-sm text-red-700">Remove or change the items marked above to continue.</p> : null}
           {status === "signedIn" ? (
