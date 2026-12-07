@@ -2,7 +2,7 @@
 
 Omnichannel business management system for a food and bakery business in India: physical shop POS, online food and bakery ordering, home delivery, pickup, custom cakes, bakery production, kitchen display, inventory and purchasing, staff and reports. One backend and one database serve the customer web app, the Android/iOS app and the admin/staff dashboard.
 
-**Status:** Phases 1 (architecture and database) and 2 (authentication, roles, API foundation) of 11 are done. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phases 1 to 3 of 11 are done (architecture and database; authentication, roles and API foundation; products and categories). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -16,6 +16,7 @@ Omnichannel business management system for a food and bakery business in India: 
 | [Local setup](docs/setup/SETUP.md) | Install, database, seed, tests |
 | [Phase 1 report](docs/PHASE-1-REPORT.md) | Architecture and database: delivered, tests, pending |
 | [Phase 2 report](docs/PHASE-2-REPORT.md) | Auth, roles and API foundation: delivered, tests, pending |
+| [Phase 3 report](docs/PHASE-3-REPORT.md) | Products and categories: delivered, tests, pending |
 
 ## Monorepo layout
 

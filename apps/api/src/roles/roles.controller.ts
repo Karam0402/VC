@@ -11,6 +11,7 @@ import { CurrentUser, RequirePermissions } from "../common/decorators";
 import { AppException } from "../common/errors";
 import { PrismaService } from "../common/prisma.service";
 import { ZodPipe } from "../common/zod.pipe";
+import { ApiZodBody } from "../common/zod-swagger";
 
 const KNOWN = new Set<string>(ALL_PERMISSIONS);
 
@@ -57,6 +58,7 @@ export class RolesController {
   }
 
   @Post("roles")
+  @ApiZodBody(createRoleSchema)
   async create(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(createRoleSchema)) body: z.infer<typeof createRoleSchema>) {
     const codes = assertKnown(body.permissions);
     const role = await this.prisma.$transaction(async (tx) => {
@@ -76,6 +78,7 @@ export class RolesController {
   }
 
   @Patch("roles/:id")
+  @ApiZodBody(updateRoleSchema)
   async update(
     @CurrentUser() auth: AuthContext,
     @Param("id", ParseUUIDPipe) id: string,
@@ -89,6 +92,7 @@ export class RolesController {
   }
 
   @Put("roles/:id/permissions")
+  @ApiZodBody(setRolePermissionsSchema)
   async setPermissions(
     @CurrentUser() auth: AuthContext,
     @Param("id", ParseUUIDPipe) id: string,
@@ -132,6 +136,7 @@ export class RolesController {
   }
 
   @Put("users/:id/roles")
+  @ApiZodBody(setUserRolesSchema)
   async setUserRoles(
     @CurrentUser() auth: AuthContext,
     @Req() req: Request,

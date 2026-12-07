@@ -19,6 +19,7 @@ import type { z } from "zod";
 import { CurrentUser, Public } from "../common/decorators";
 import { AppException } from "../common/errors";
 import { ZodPipe } from "../common/zod.pipe";
+import { ApiZodBody } from "../common/zod-swagger";
 import type { AuthContext } from "./auth-context";
 import { type AuthResult, AuthService } from "./auth.service";
 import { OtpService } from "./otp.service";
@@ -76,6 +77,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post("otp/request")
   @HttpCode(HttpStatus.ACCEPTED)
+  @ApiZodBody(requestOtpSchema)
   async requestOtp(@Req() req: Request, @Body(new ZodPipe(requestOtpSchema)) body: z.infer<typeof requestOtpSchema>) {
     // Password-reset codes only go to registered numbers, but the response is identical either way.
     if (body.purpose === "RESET_PASSWORD") {
@@ -88,6 +90,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("otp/verify")
   @HttpCode(HttpStatus.OK)
+  @ApiZodBody(verifyOtpSchema)
   async verifyOtp(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(verifyOtpSchema)) body: z.infer<typeof verifyOtpSchema>) {
     return this.respond(req, res, await this.auth.verifyOtpLogin(body, clientInfo(req)));
   }
@@ -95,6 +98,7 @@ export class AuthController {
   @Public()
   @Throttle(STRICT)
   @Post("register")
+  @ApiZodBody(registerSchema)
   async register(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(registerSchema)) body: z.infer<typeof registerSchema>) {
     return this.respond(req, res, await this.auth.register(body, clientInfo(req)));
   }
@@ -103,6 +107,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("login")
   @HttpCode(HttpStatus.OK)
+  @ApiZodBody(emailLoginSchema)
   async login(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(emailLoginSchema)) body: z.infer<typeof emailLoginSchema>) {
     return this.respond(req, res, await this.auth.loginWithPassword(body, clientInfo(req)));
   }
@@ -111,6 +116,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("google")
   @HttpCode(HttpStatus.OK)
+  @ApiZodBody(googleLoginSchema)
   async google(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(googleLoginSchema)) body: z.infer<typeof googleLoginSchema>) {
     return this.respond(req, res, await this.auth.loginWithGoogle(body, clientInfo(req)));
   }
@@ -119,6 +125,7 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
+  @ApiZodBody(refreshSchema)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(refreshSchema)) body: z.infer<typeof refreshSchema>) {
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
     const token = body.refreshToken ?? cookies[REFRESH_COOKIE];
@@ -149,6 +156,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post("password/forgot")
   @HttpCode(HttpStatus.ACCEPTED)
+  @ApiZodBody(forgotPasswordSchema)
   async forgot(@Body(new ZodPipe(forgotPasswordSchema)) body: z.infer<typeof forgotPasswordSchema>) {
     await this.auth.forgotPassword(body.email);
     return { data: { message: "If an account exists for this email, a reset link has been sent." } };
@@ -158,6 +166,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("password/reset")
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiZodBody(resetPasswordSchema)
   async reset(@Req() req: Request, @Body(new ZodPipe(resetPasswordSchema)) body: z.infer<typeof resetPasswordSchema>) {
     await this.auth.resetPassword(body, req.ip ?? null);
   }
@@ -165,6 +174,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("password/change")
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiZodBody(changePasswordSchema)
   async change(@CurrentUser() user: AuthContext, @Body(new ZodPipe(changePasswordSchema)) body: z.infer<typeof changePasswordSchema>) {
     await this.auth.changePassword(user.userId, user.sessionId, body);
   }
@@ -172,6 +182,7 @@ export class AuthController {
   @Throttle(STRICT)
   @Post("phone/verify")
   @HttpCode(HttpStatus.OK)
+  @ApiZodBody(verifyPhoneSchema)
   async verifyPhone(@CurrentUser() user: AuthContext, @Body(new ZodPipe(verifyPhoneSchema)) body: z.infer<typeof verifyPhoneSchema>) {
     return { data: await this.auth.verifyPhone(user.userId, body.phone, body.code) };
   }

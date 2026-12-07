@@ -37,6 +37,13 @@ Every table from section 12 of the brief exists (with the names below). Extra ta
 
 Total: 83 tables, 43 enums.
 
+## Migrations
+
+| Migration | Phase | Contents |
+|---|---|---|
+| `20261207121941_init` | 1 | All tables, enums, indexes, CHECK constraints, partial unique indexes, append-only triggers |
+| `*_catalogue_refinements` | 3 | `pg_trgm` extension and trigram index on `products.name` (typo-tolerant search), `products.meta_title/meta_description` (SEO), `product_availability.daily_limit` (made-to-order capacity), one every-day availability row per product and branch, price/prep-time/self-parent checks |
+
 ## Database-level rules
 
 Rules that Prisma cannot express are written by hand at the end of the initial migration and are covered by `packages/database/tests/integrity.test.ts` and `stock-ledger.test.ts`.

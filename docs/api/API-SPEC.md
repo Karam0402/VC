@@ -2,7 +2,7 @@
 
 Base URL: `https://api.<domain>/api/v1` (local: `http://localhost:4000/api/v1`). Every client (customer web, mobile app, admin/staff dashboard, POS, KDS) uses this one API.
 
-This document is the contract for Phases 2 to 9. **Implemented so far (Phase 2):** §2 Auth (except POS PIN login), §3 `/me` profile and addresses, roles and permissions from §14, and §18 health. From Phase 2 the API also serves a generated OpenAPI 3.1 document at `/api/docs` (Swagger UI) and `/api/docs-json`; that generated spec must match this one.
+This document is the contract for Phases 2 to 9. **Implemented so far:** Phase 2: §2 Auth (except POS PIN login), §3 `/me` profile and addresses, roles and permissions from §14, §18 health. Phase 3: §4 catalogue (except delivery slots/check and `/store`, which come with checkout in Phase 5), §8 admin catalogue (except coupons, Phase 5), and `POST /uploads/sign`. From Phase 2 the API also serves a generated OpenAPI 3.1 document at `/api/docs` (Swagger UI) and `/api/docs-json`; that generated spec must match this one.
 
 ## 1. Conventions
 

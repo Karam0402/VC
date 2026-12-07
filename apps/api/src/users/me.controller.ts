@@ -7,6 +7,7 @@ import { CurrentUser } from "../common/decorators";
 import { AppException } from "../common/errors";
 import { PrismaService } from "../common/prisma.service";
 import { ZodPipe } from "../common/zod.pipe";
+import { ApiZodBody } from "../common/zod-swagger";
 
 const MAX_ADDRESSES = 20;
 
@@ -30,6 +31,7 @@ export class MeController {
   }
 
   @Patch()
+  @ApiZodBody(updateProfileSchema)
   async update(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(updateProfileSchema)) body: UpdateProfileInput) {
     const current = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
     const emailChanged = body.email !== undefined && body.email !== current.email;
@@ -57,6 +59,7 @@ export class MeController {
   }
 
   @Post("addresses")
+  @ApiZodBody(addressSchema)
   async addAddress(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(addressSchema)) body: AddressInput) {
     const data = await this.prisma.$transaction(async (tx) => {
       const count = await tx.customerAddress.count({ where: { userId: auth.userId, deletedAt: null } });
@@ -71,6 +74,7 @@ export class MeController {
   }
 
   @Patch("addresses/:id")
+  @ApiZodBody(updateAddressSchema)
   async updateAddress(
     @CurrentUser() auth: AuthContext,
     @Param("id", ParseUUIDPipe) id: string,

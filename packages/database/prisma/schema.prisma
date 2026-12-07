@@ -848,6 +848,8 @@ model Product {
   ratingCount       Int            @default(0) @map("rating_count") // cache
   totalSold         Int            @default(0) @map("total_sold") // cache for "best sellers"
   displayOrder      Int            @default(0) @map("display_order")
+  metaTitle         String?        @map("meta_title") @db.VarChar(70) // SEO, storefront
+  metaDescription   String?        @map("meta_description") @db.VarChar(160)
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt         DateTime?      @map("deleted_at") @db.Timestamptz(3)
@@ -866,6 +868,7 @@ model Product {
   @@index([categoryId, isActive])
   @@index([catalogType, isActive, isFeatured])
   @@index([totalSold])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_name_trgm_idx") // fuzzy search
   @@map("products")
 }
 
@@ -948,6 +951,8 @@ model ProductAvailability {
   availableFrom   String?   @map("available_from") @db.VarChar(5)
   availableTo     String?   @map("available_to") @db.VarChar(5)
   outOfStockUntil DateTime? @map("out_of_stock_until") @db.Timestamptz(3) // "sold out today"
+  /// Max units sellable per day across channels (made-to-order capacity). NULL = unlimited.
+  dailyLimit      Int?      @map("daily_limit")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

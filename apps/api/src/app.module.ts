@@ -23,6 +23,14 @@ import { PrismaService } from "./common/prisma.service";
 import { RedisService } from "./common/redis";
 import { RedisThrottlerStorage } from "./common/redis-throttler.storage";
 import { ENV, type Env } from "./config/env";
+import { AdminCategoriesController, PublicCategoriesController } from "./catalog/categories.controller";
+import { CatalogCacheService } from "./catalog/catalog-cache.service";
+import { MediaService } from "./catalog/media.service";
+import { AdminMerchandisingController, PublicMerchandisingController } from "./catalog/merchandising.controller";
+import { AdminProductsController, PublicProductsController } from "./catalog/products.controller";
+import { ProductsService } from "./catalog/products.service";
+import { AdminReviewsController, ProductReviewsController } from "./catalog/reviews.controller";
+import { UploadsController } from "./catalog/uploads.controller";
 import { HealthController } from "./health/health.controller";
 import { RolesController } from "./roles/roles.controller";
 import { MeController } from "./users/me.controller";
@@ -84,13 +92,30 @@ export class AppModule {
           }),
         }),
       ],
-      controllers: [HealthController, AuthController, MeController, RolesController],
+      controllers: [
+        HealthController,
+        AuthController,
+        MeController,
+        RolesController,
+        PublicCategoriesController,
+        AdminCategoriesController,
+        PublicProductsController,
+        AdminProductsController,
+        PublicMerchandisingController,
+        AdminMerchandisingController,
+        ProductReviewsController,
+        AdminReviewsController,
+        UploadsController,
+      ],
       providers: [
         AuthStateService,
         PasswordService,
         TokenService,
         OtpService,
         AuthService,
+        CatalogCacheService,
+        MediaService,
+        ProductsService,
         { provide: SMS_PROVIDER, useClass: ConsoleSmsProvider },
         { provide: MAIL_PROVIDER, useClass: ConsoleMailProvider },
         { provide: GOOGLE_VERIFIER, useClass: GoogleIdTokenVerifier },

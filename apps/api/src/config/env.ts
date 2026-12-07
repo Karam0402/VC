@@ -37,6 +37,10 @@ export const envSchema = z.object({
   SMS_PROVIDER: z.enum(["console"]).default("console"),
   MAIL_PROVIDER: z.enum(["console"]).default("console"),
 
+  CLOUDINARY_URL: z.string().optional(), // cloudinary://<api_key>:<api_secret>@<cloud_name>
+  MEDIA_FOLDER_PREFIX: z.string().regex(/^[a-z0-9-]+$/).default("erp"),
+  DEFAULT_BRANCH_CODE: z.string().default("MAIN"), // branch used by public catalogue reads
+
   RATE_LIMIT_ENABLED: bool.default(true),
   SWAGGER_ENABLED: bool.default(true),
 });
