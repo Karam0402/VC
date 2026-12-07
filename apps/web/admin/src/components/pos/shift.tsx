@@ -20,8 +20,7 @@ export function OpenShift({ boot }: { boot: PosBootstrap }) {
   const [cash, setCash] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const m = useMutation({
-    mutationFn: () =>
-      pos.sessions.open({ terminalId, openingCash: cash.trim() || "0" }),
+    mutationFn: () => pos.sessions.open({ terminalId, openingCash: cash.trim() || "0" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pos-bootstrap"] }),
     onError: (e) => setErrors(apiErrors(e)),
   });
@@ -36,15 +35,10 @@ export function OpenShift({ boot }: { boot: PosBootstrap }) {
       >
         <div>
           <h1 className="text-xl font-bold text-choco-700">Start your shift</h1>
-          <p className="text-sm text-stone-500">
-            Choose your till and count the cash in the drawer.
-          </p>
+          <p className="text-sm text-stone-500">Choose your till and count the cash in the drawer.</p>
         </div>
         {boot.terminals.length === 0 ? (
-          <p
-            role="alert"
-            className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
-          >
+          <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             No tills are set up yet.{" "}
             {can(PERMISSIONS.SETTINGS_MANAGE) ? (
               <Link className="font-semibold underline" href="/settings">
@@ -64,39 +58,16 @@ export function OpenShift({ boot }: { boot: PosBootstrap }) {
                     key={t.id}
                     className={`flex items-center gap-3 rounded-lg border p-3 text-sm ${t.openBy ? "border-stone-200 text-stone-400" : terminalId === t.id ? "border-brand-400 bg-brand-50" : "border-stone-300"}`}
                   >
-                    <input
-                      type="radio"
-                      name="till"
-                      value={t.id}
-                      checked={terminalId === t.id}
-                      disabled={!!t.openBy}
-                      onChange={() => setTerminalId(t.id)}
-                    />
+                    <input type="radio" name="till" value={t.id} checked={terminalId === t.id} disabled={!!t.openBy} onChange={() => setTerminalId(t.id)} />
                     <span className="font-medium">{t.name}</span>
-                    <span className="ml-auto text-xs">
-                      {t.openBy
-                        ? `In use by ${t.openBy}`
-                        : `${t.paperWidthMm} mm printer`}
-                    </span>
+                    <span className="ml-auto text-xs">{t.openBy ? `In use by ${t.openBy}` : `${t.paperWidthMm} mm printer`}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <Field
-              id="opening-cash"
-              label="Opening cash (₹)"
-              inputMode="decimal"
-              placeholder="0"
-              value={cash}
-              onChange={(e) => setCash(e.target.value)}
-              error={errors.openingCash}
-            />
+            <Field id="opening-cash" label="Opening cash (₹)" inputMode="decimal" placeholder="0" value={cash} onChange={(e) => setCash(e.target.value)} error={errors.openingCash} />
             <FormError message={errors._ ?? errors.terminalId} />
-            <button
-              type="submit"
-              className="btn-primary w-full py-3 text-base"
-              disabled={!terminalId || m.isPending}
-            >
+            <button type="submit" className="btn-primary w-full py-3 text-base" disabled={!terminalId || m.isPending}>
               {m.isPending ? "Opening…" : "Open shift"}
             </button>
           </>
@@ -119,59 +90,31 @@ export function ShiftMenu({ boot }: { boot: PosBootstrap }) {
           {s.terminal}
         </span>
         {boot.can.cashMovement ? (
-          <button
-            type="button"
-            className="btn-ghost px-2 py-1"
-            onClick={() => setPanel("cash")}
-          >
+          <button type="button" className="btn-ghost px-2 py-1" onClick={() => setPanel("cash")}>
             Cash in/out
           </button>
         ) : null}
-        <button
-          type="button"
-          className="btn-ghost px-2 py-1"
-          onClick={() => setPanel("report")}
-        >
+        <button type="button" className="btn-ghost px-2 py-1" onClick={() => setPanel("report")}>
           Shift report
         </button>
         {boot.can.closeShift ? (
-          <button
-            type="button"
-            className="btn-ghost px-2 py-1"
-            onClick={() => setPanel("close")}
-          >
+          <button type="button" className="btn-ghost px-2 py-1" onClick={() => setPanel("close")}>
             Close shift
           </button>
         ) : null}
-        <button
-          type="button"
-          className="btn-ghost px-2 py-1"
-          onClick={() => setPanel("pin")}
-        >
+        <button type="button" className="btn-ghost px-2 py-1" onClick={() => setPanel("pin")}>
           {boot.hasPin ? "Change PIN" : "Set PIN"}
         </button>
       </div>
-      {panel === "cash" ? (
-        <CashMovement sessionId={s.id} onClose={() => setPanel(null)} />
-      ) : null}
-      {panel === "report" ? (
-        <XReport sessionId={s.id} onClose={() => setPanel(null)} />
-      ) : null}
-      {panel === "close" ? (
-        <CloseShift sessionId={s.id} onClose={() => setPanel(null)} />
-      ) : null}
+      {panel === "cash" ? <CashMovement sessionId={s.id} onClose={() => setPanel(null)} /> : null}
+      {panel === "report" ? <XReport sessionId={s.id} onClose={() => setPanel(null)} /> : null}
+      {panel === "close" ? <CloseShift sessionId={s.id} onClose={() => setPanel(null)} /> : null}
       {panel === "pin" ? <SetPin onClose={() => setPanel(null)} /> : null}
     </>
   );
 }
 
-function CashMovement({
-  sessionId,
-  onClose,
-}: {
-  sessionId: string;
-  onClose: () => void;
-}) {
+function CashMovement({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const [d, setD] = useState({
     type: "PAY_OUT" as "PAY_IN" | "PAY_OUT",
     amount: "",
@@ -182,9 +125,7 @@ function CashMovement({
   const m = useMutation({
     mutationFn: () => pos.sessions.cash(sessionId, d),
     onSuccess: () => {
-      setDone(
-        `${d.type === "PAY_IN" ? "Added" : "Took out"} ${formatINR(d.amount)}`,
-      );
+      setDone(`${d.type === "PAY_IN" ? "Added" : "Took out"} ${formatINR(d.amount)}`);
       setD({ ...d, amount: "", reason: "" });
       setErrors({});
     },
@@ -201,34 +142,16 @@ function CashMovement({
       >
         <div className="flex gap-2" role="radiogroup" aria-label="Direction">
           {(["PAY_OUT", "PAY_IN"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={d.type === t}
-              className={d.type === t ? "btn-primary" : "btn-outline"}
-              onClick={() => setD({ ...d, type: t })}
-            >
+            <button key={t} type="button" role="radio" aria-checked={d.type === t} className={d.type === t ? "btn-primary" : "btn-outline"} onClick={() => setD({ ...d, type: t })}>
               {t === "PAY_OUT" ? "Take cash out" : "Put cash in"}
             </button>
           ))}
         </div>
-        <Field
-          id="cm-amount"
-          label="Amount (₹)"
-          inputMode="decimal"
-          value={d.amount}
-          onChange={(e) => setD({ ...d, amount: e.target.value })}
-          error={errors.amount}
-        />
+        <Field id="cm-amount" label="Amount (₹)" inputMode="decimal" value={d.amount} onChange={(e) => setD({ ...d, amount: e.target.value })} error={errors.amount} />
         <Field
           id="cm-reason"
           label="Reason"
-          placeholder={
-            d.type === "PAY_OUT"
-              ? "Milk delivery paid in cash"
-              : "Change from bank"
-          }
+          placeholder={d.type === "PAY_OUT" ? "Milk delivery paid in cash" : "Change from bank"}
           value={d.reason}
           onChange={(e) => setD({ ...d, reason: e.target.value })}
           error={errors.reason}
@@ -247,13 +170,7 @@ function CashMovement({
   );
 }
 
-function XReport({
-  sessionId,
-  onClose,
-}: {
-  sessionId: string;
-  onClose: () => void;
-}) {
+function XReport({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const q = useQuery({
     queryKey: ["pos-shift-report", sessionId],
     queryFn: () => pos.sessions.report(sessionId),
@@ -266,13 +183,7 @@ function XReport({
   );
 }
 
-function CloseShift({
-  sessionId,
-  onClose,
-}: {
-  sessionId: string;
-  onClose: () => void;
-}) {
+function CloseShift({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const qc = useQueryClient();
   const report = useQuery({
     queryKey: ["pos-shift-report", sessionId],
@@ -294,21 +205,12 @@ function CloseShift({
     void qc.invalidateQueries({ queryKey: ["pos-bootstrap"] });
   };
   return (
-    <Modal
-      open
-      wide
-      title={m.data ? "Shift closed" : "Close shift"}
-      onClose={m.data ? finish : onClose}
-    >
+    <Modal open wide title={m.data ? "Shift closed" : "Close shift"} onClose={m.data ? finish : onClose}>
       {m.data ? (
         <div className="space-y-4">
           <ShiftReportView r={m.data} />
           <div className="flex gap-2 print:hidden">
-            <button
-              type="button"
-              className="btn-outline"
-              onClick={() => window.print()}
-            >
+            <button type="button" className="btn-outline" onClick={() => window.print()}>
               Print
             </button>
             <button type="button" className="btn-primary" onClick={finish}>
@@ -324,32 +226,12 @@ function CloseShift({
             m.mutate();
           }}
         >
-          <p className="text-sm text-stone-600">
-            Count the cash in the drawer without looking at the expected figure
-            first. The difference is recorded against this shift.
-          </p>
-          <Field
-            id="counted-cash"
-            label="Cash counted (₹)"
-            inputMode="decimal"
-            value={counted}
-            onChange={(e) => setCounted(e.target.value)}
-            error={errors.countedCash}
-          />
-          <Field
-            id="close-notes"
-            label="Notes (optional)"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
+          <p className="text-sm text-stone-600">Count the cash in the drawer without looking at the expected figure first. The difference is recorded against this shift.</p>
+          <Field id="counted-cash" label="Cash counted (₹)" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} error={errors.countedCash} />
+          <Field id="close-notes" label="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
           {report.data?.held ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
-            >
-              {report.data.held} bill{report.data.held === 1 ? " is" : "s are"}{" "}
-              still on hold. Complete or discard{" "}
-              {report.data.held === 1 ? "it" : "them"} first.
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              {report.data.held} bill{report.data.held === 1 ? " is" : "s are"} still on hold. Complete or discard {report.data.held === 1 ? "it" : "them"} first.
             </p>
           ) : null}
           <FormError message={errors._} />
@@ -376,8 +258,7 @@ function SetPin({ onClose }: { onClose: () => void }) {
     <Modal open title="Approval PIN" onClose={onClose}>
       {m.isSuccess ? (
         <p role="status" className="text-sm text-green-800">
-          PIN saved. Use it to approve discounts, cancellations and returns on
-          other cashiers&apos; tills.
+          PIN saved. Use it to approve discounts, cancellations and returns on other cashiers&apos; tills.
         </p>
       ) : (
         <form
@@ -387,10 +268,7 @@ function SetPin({ onClose }: { onClose: () => void }) {
             m.mutate();
           }}
         >
-          <p className="text-sm text-stone-600">
-            Managers type this PIN on a cashier&apos;s till to approve a
-            cancellation or return. Avoid easy PINs like 1234 or 0000.
-          </p>
+          <p className="text-sm text-stone-600">Managers type this PIN on a cashier&apos;s till to approve a cancellation or return. Avoid easy PINs like 1234 or 0000.</p>
           <Field
             id="new-pin"
             label="New PIN (4 to 6 digits)"

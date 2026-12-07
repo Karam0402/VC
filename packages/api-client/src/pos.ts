@@ -3,12 +3,7 @@
  * The API prices every bill from the catalogue and checks every permission again.
  */
 import type { z } from "zod";
-import type {
-  cancelPosSaleSchema,
-  createPosSaleSchema,
-  posCartSchema,
-  posRefundSchema,
-} from "@erp/validation";
+import type { cancelPosSaleSchema, createPosSaleSchema, posCartSchema, posRefundSchema } from "@erp/validation";
 import type { HttpClient } from "./client";
 import type { PageMeta } from "./types";
 
@@ -248,23 +243,15 @@ export interface PosReceipt {
 
 export function createPosApi(http: HttpClient) {
   const unwrap = <T>(p: Promise<Data<T>>) => p.then((r) => r.data);
-  const get = <T>(
-    path: string,
-    query?: Record<string, string | number | boolean | undefined | null>,
-  ) => unwrap(http.request<Data<T>>(path, { query }));
-  const post = <T>(path: string, body: unknown, idempotencyKey?: string) =>
-    unwrap(
-      http.request<Data<T>>(path, { method: "POST", body, idempotencyKey }),
-    );
+  const get = <T>(path: string, query?: Record<string, string | number | boolean | undefined | null>) => unwrap(http.request<Data<T>>(path, { query }));
+  const post = <T>(path: string, body: unknown, idempotencyKey?: string) => unwrap(http.request<Data<T>>(path, { method: "POST", body, idempotencyKey }));
   return {
     bootstrap: () => get<PosBootstrap>("/pos/bootstrap"),
     catalog: () => get<PosCatalog>("/pos/catalog"),
-    setPin: (body: { pin: string; currentPassword: string }) =>
-      http.request<void>("/pos/my-pin", { method: "PUT", body }),
+    setPin: (body: { pin: string; currentPassword: string }) => http.request<void>("/pos/my-pin", { method: "PUT", body }),
     customers: {
       find: (q: string) => get<PosCustomer[]>("/pos/customers", { q }),
-      create: (body: { phone: string; fullName: string }) =>
-        post<PosCustomer>("/pos/customers", body),
+      create: (body: { phone: string; fullName: string }) => post<PosCustomer>("/pos/customers", body),
     },
     sessions: {
       open: (body: { terminalId: string; openingCash: string }) =>
@@ -275,17 +262,12 @@ export function createPosApi(http: HttpClient) {
           openingCash: string;
         }>("/pos/sessions", body),
       report: (id: string) => get<PosShiftReport>(`/pos/sessions/${id}/report`),
-      cash: (
-        id: string,
-        body: { type: "PAY_IN" | "PAY_OUT"; amount: string; reason: string },
-      ) => post<{ id: string }>(`/pos/sessions/${id}/cash`, body),
-      close: (id: string, body: { countedCash: string; notes?: string }) =>
-        post<PosShiftReport>(`/pos/sessions/${id}/close`, body),
+      cash: (id: string, body: { type: "PAY_IN" | "PAY_OUT"; amount: string; reason: string }) => post<{ id: string }>(`/pos/sessions/${id}/cash`, body),
+      close: (id: string, body: { countedCash: string; notes?: string }) => post<PosShiftReport>(`/pos/sessions/${id}/close`, body),
     },
     quote: (body: PosCartInput) => post<PosQuote>("/pos/quote", body),
     sales: {
-      create: (body: PosSaleInput, idempotencyKey: string) =>
-        post<PosSale>("/pos/sales", body, idempotencyKey),
+      create: (body: PosSaleInput, idempotencyKey: string) => post<PosSale>("/pos/sales", body, idempotencyKey),
       list: (
         query: {
           sessionId?: string;
@@ -300,10 +282,8 @@ export function createPosApi(http: HttpClient) {
           query,
         }),
       get: (id: string) => get<PosSale>(`/pos/sales/${id}`),
-      discard: (id: string) =>
-        http.request<void>(`/pos/sales/${id}`, { method: "DELETE" }),
-      cancel: (id: string, body: PosCancelInput) =>
-        post<PosSale>(`/pos/sales/${id}/cancel`, body),
+      discard: (id: string) => http.request<void>(`/pos/sales/${id}`, { method: "DELETE" }),
+      cancel: (id: string, body: PosCancelInput) => post<PosSale>(`/pos/sales/${id}/cancel`, body),
       refund: (id: string, body: PosRefundInput) =>
         post<{
           refund: {
@@ -314,22 +294,16 @@ export function createPosApi(http: HttpClient) {
           };
           sale: PosSale;
         }>(`/pos/sales/${id}/refunds`, body),
-      receipt: (
-        id: string,
-        opts: { width?: 58 | 80; reprint?: boolean } = {},
-      ) =>
+      receipt: (id: string, opts: { width?: 58 | 80; reprint?: boolean } = {}) =>
         get<PosReceipt>(`/pos/sales/${id}/receipt`, {
           width: opts.width ? String(opts.width) : undefined,
           reprint: opts.reprint ? "1" : undefined,
         }),
       /** Raw ESC/POS bytes for a printer bridge (USB/network printer helper on the till PC). */
       escpos: (id: string, opts: { width?: 58 | 80; reprint?: boolean } = {}) =>
-        http.blob(
-          `/pos/sales/${id}/receipt?format=escpos${opts.width ? `&width=${opts.width}` : ""}${opts.reprint ? "&reprint=1" : ""}`,
-        ),
+        http.blob(`/pos/sales/${id}/receipt?format=escpos${opts.width ? `&width=${opts.width}` : ""}${opts.reprint ? "&reprint=1" : ""}`),
     },
-    dayReport: (date?: string) =>
-      get<PosDayReport>("/pos/reports/day", { date }),
+    dayReport: (date?: string) => get<PosDayReport>("/pos/reports/day", { date }),
   };
 }
 export type PosApi = ReturnType<typeof createPosApi>;

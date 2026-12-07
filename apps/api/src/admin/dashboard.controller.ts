@@ -10,22 +10,10 @@ import { ApiZodQuery } from "../common/zod-swagger";
 import { ZodPipe } from "../common/zod.pipe";
 import { addDays, istDate, istStartOfDay } from "../commerce/time";
 
-const ACTIVE = [
-  "PLACED",
-  "CONFIRMED",
-  "ACCEPTED",
-  "PREPARING",
-  "READY_FOR_PICKUP",
-  "OUT_FOR_DELIVERY",
-] as const;
+const ACTIVE = ["PLACED", "CONFIRMED", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"] as const;
 
 function daysBetween(from: string, to: string): number {
-  return (
-    Math.round(
-      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
-        86_400_000,
-    ) + 1
-  );
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
 interface Totals {
@@ -59,32 +47,17 @@ export class AdminDashboardController {
 
   @Get()
   @ApiZodQuery(dashboardQuerySchema)
-  async overview(
-    @CurrentUser() auth: AuthContext,
-    @Query(new ZodPipe(dashboardQuerySchema)) q: DashboardQuery,
-  ) {
+  async overview(@CurrentUser() auth: AuthContext, @Query(new ZodPipe(dashboardQuerySchema)) q: DashboardQuery) {
     const to = q.to ?? istDate();
     const from = q.from ?? addDays(to, -6);
     const span = Math.min(daysBetween(from, to), 366);
     const start = istStartOfDay(from);
     const end = istStartOfDay(addDays(from, span));
     const prevStart = istStartOfDay(addDays(from, -span));
-    const branch = auth.branchId
-      ? Prisma.sql`AND o.branch_id = ${auth.branchId}::uuid`
-      : Prisma.empty;
+    const branch = auth.branchId ? Prisma.sql`AND o.branch_id = ${auth.branchId}::uuid` : Prisma.empty;
     const branchWhere = auth.branchId ? { branchId: auth.branchId } : {};
 
-    const [
-      current,
-      previous,
-      series,
-      top,
-      byPayment,
-      byChannel,
-      byFulfillment,
-      active,
-      recent,
-    ] = await Promise.all([
+    const [current, previous, series, top, byPayment, byChannel, byFulfillment, active, recent] = await Promise.all([
       this.totals(start, end, branch),
       this.totals(prevStart, start, branch),
       this.prisma.$queryRaw<
@@ -123,21 +96,9 @@ export class AdminDashboardController {
       }),
       this.prisma.order.findMany({
         where: { ...branchWhere, status: { in: [...ACTIVE] } },
-        orderBy: [
-          { scheduledFor: { sort: "asc", nulls: "first" } },
-          { placedAt: "asc" },
-        ],
+        orderBy: [{ scheduledFor: { sort: "asc", nulls: "first" } }, { placedAt: "asc" }],
         take: 8,
-        select: {
-          id: true,
-          orderNumber: true,
-          status: true,
-          fulfillmentType: true,
-          grandTotal: true,
-          placedAt: true,
-          scheduledFor: true,
-          customer: { select: { fullName: true } },
-        },
+        select: { id: true, orderNumber: true, status: true, fulfillmentType: true, grandTotal: true, placedAt: true, scheduledFor: true, customer: { select: { fullName: true } } },
       }),
     ]);
 
@@ -146,11 +107,7 @@ export class AdminDashboardController {
     const days = Array.from({ length: span }, (_, i) => {
       const day = addDays(from, i);
       const r = byDay.get(day);
-      return {
-        date: day,
-        orders: Number(r?.orders ?? 0),
-        sales: (r?.sales ?? new Prisma.Decimal(0)).toFixed(2),
-      };
+      return { date: day, orders: Number(r?.orders ?? 0), sales: (r?.sales ?? new Prisma.Decimal(0)).toFixed(2) };
     });
 
     return {
@@ -159,11 +116,7 @@ export class AdminDashboardController {
         totals: current,
         previous,
         series: days,
-        topProducts: top.map((t) => ({
-          name: t.name,
-          quantity: Number(t.quantity),
-          revenue: t.revenue.toFixed(2),
-        })),
+        topProducts: top.map((t) => ({ name: t.name, quantity: Number(t.quantity), revenue: t.revenue.toFixed(2) })),
         byPaymentMethod: byPayment,
         byChannel,
         byFulfillment,
@@ -239,10 +192,6 @@ export class AdminDashboardController {
       SELECT ${Prisma.raw(`o.${column}`)} AS key, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
       FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND NOT o.cancelled ${branch}
       GROUP BY 1 ORDER BY sales DESC`;
-    return rows.map((r) => ({
-      key: r.key ?? "UNKNOWN",
-      orders: Number(r.orders),
-      sales: r.sales.toFixed(2),
-    }));
+    return rows.map((r) => ({ key: r.key ?? "UNKNOWN", orders: Number(r.orders), sales: r.sales.toFixed(2) }));
   }
 }

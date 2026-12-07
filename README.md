@@ -6,21 +6,21 @@ Omnichannel business management system for a food and bakery business in India: 
 
 ## Documentation
 
-| Document                                          | Contents                                                                           |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [Architecture](docs/architecture/ARCHITECTURE.md) | System context, decisions, module map, critical flows, security, deployment        |
-| [ER diagrams](docs/database/ER-DIAGRAM.md)        | Entity relationship diagrams per domain                                            |
-| [Schema reference](docs/database/SCHEMA.md)       | Conventions, table catalogue, integrity rules, transactions, indexes               |
-| [API specification](docs/api/API-SPEC.md)         | REST contract for every module, permissions, errors, idempotency, real-time events |
-| [Roadmap](docs/ROADMAP.md)                        | Phases 1 to 11 and what the business needs to arrange                              |
-| [Local setup](docs/setup/SETUP.md)                | Install, database, seed, tests                                                     |
-| [Phase 1 report](docs/PHASE-1-REPORT.md)          | Architecture and database: delivered, tests, pending                               |
-| [Phase 2 report](docs/PHASE-2-REPORT.md)          | Auth, roles and API foundation: delivered, tests, pending                          |
-| [Phase 3 report](docs/PHASE-3-REPORT.md)          | Products and categories: delivered, tests, pending                                 |
-| [Phase 4 report](docs/PHASE-4-REPORT.md)          | Customer website and mobile app: delivered, tests, pending                         |
-| [Phase 5 report](docs/PHASE-5-REPORT.md)          | Cart, checkout, Razorpay, orders, invoices: delivered, tests, pending              |
-| [Phase 6 report](docs/PHASE-6-REPORT.md)          | Admin dashboard: delivered, tests, pending                                         |
-| [Phase 7 report](docs/PHASE-7-REPORT.md)          | POS billing: delivered, tests, pending                                             |
+| Document | Contents |
+|---|---|
+| [Architecture](docs/architecture/ARCHITECTURE.md) | System context, decisions, module map, critical flows, security, deployment |
+| [ER diagrams](docs/database/ER-DIAGRAM.md) | Entity relationship diagrams per domain |
+| [Schema reference](docs/database/SCHEMA.md) | Conventions, table catalogue, integrity rules, transactions, indexes |
+| [API specification](docs/api/API-SPEC.md) | REST contract for every module, permissions, errors, idempotency, real-time events |
+| [Roadmap](docs/ROADMAP.md) | Phases 1 to 11 and what the business needs to arrange |
+| [Local setup](docs/setup/SETUP.md) | Install, database, seed, tests |
+| [Phase 1 report](docs/PHASE-1-REPORT.md) | Architecture and database: delivered, tests, pending |
+| [Phase 2 report](docs/PHASE-2-REPORT.md) | Auth, roles and API foundation: delivered, tests, pending |
+| [Phase 3 report](docs/PHASE-3-REPORT.md) | Products and categories: delivered, tests, pending |
+| [Phase 4 report](docs/PHASE-4-REPORT.md) | Customer website and mobile app: delivered, tests, pending |
+| [Phase 5 report](docs/PHASE-5-REPORT.md) | Cart, checkout, Razorpay, orders, invoices: delivered, tests, pending |
+| [Phase 6 report](docs/PHASE-6-REPORT.md) | Admin dashboard: delivered, tests, pending |
+| [Phase 7 report](docs/PHASE-7-REPORT.md) | POS billing: delivered, tests, pending |
 
 ## Monorepo layout
 

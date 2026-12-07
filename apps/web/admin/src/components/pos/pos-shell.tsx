@@ -12,13 +12,7 @@ const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
 export function PosShell({ children }: { children: ReactNode }) {
   const { user, can, signOut } = useAuth();
   const path = usePathname();
-  const tabs = [
-    { href: "/pos", label: "Till" },
-    { href: "/pos/bills", label: "Bills" },
-    ...(can(PERMISSIONS.REPORTS_VIEW)
-      ? [{ href: "/pos/day", label: "Day close" }]
-      : []),
-  ];
+  const tabs = [{ href: "/pos", label: "Till" }, { href: "/pos/bills", label: "Bills" }, ...(can(PERMISSIONS.REPORTS_VIEW) ? [{ href: "/pos/day", label: "Day close" }] : [])];
   return (
     <div className="flex h-dvh flex-col bg-stone-100">
       <header className="flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-3 py-2 print:hidden">
@@ -36,10 +30,7 @@ export function PosShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 text-sm">
-          <span
-            className="hidden text-stone-600 sm:inline"
-            data-testid="staff-name"
-          >
+          <span className="hidden text-stone-600 sm:inline" data-testid="staff-name">
             {user?.fullName ?? user?.email}
           </span>
           {can(PERMISSIONS.DASHBOARD_VIEW, PERMISSIONS.ORDERS_VIEW) ? (

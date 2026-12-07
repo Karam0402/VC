@@ -11,18 +11,9 @@ import { AuthStateService } from "./auth/auth-state.service";
 import { JwtAuthGuard, PermissionsGuard } from "./auth/guards";
 import { OtpService } from "./auth/otp.service";
 import { PasswordService } from "./auth/password.service";
-import {
-  GOOGLE_VERIFIER,
-  GoogleIdTokenVerifier,
-} from "./auth/providers/google-verifier";
-import {
-  ConsoleMailProvider,
-  MAIL_PROVIDER,
-} from "./auth/providers/mail.provider";
-import {
-  ConsoleSmsProvider,
-  SMS_PROVIDER,
-} from "./auth/providers/sms.provider";
+import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from "./auth/providers/google-verifier";
+import { ConsoleMailProvider, MAIL_PROVIDER } from "./auth/providers/mail.provider";
+import { ConsoleSmsProvider, SMS_PROVIDER } from "./auth/providers/sms.provider";
 import { TokenService } from "./auth/token.service";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter";
 import { AuditService } from "./common/audit.service";
@@ -32,25 +23,13 @@ import { PrismaService } from "./common/prisma.service";
 import { RedisService } from "./common/redis";
 import { RedisThrottlerStorage } from "./common/redis-throttler.storage";
 import { ENV, type Env } from "./config/env";
-import {
-  AdminCategoriesController,
-  PublicCategoriesController,
-} from "./catalog/categories.controller";
+import { AdminCategoriesController, PublicCategoriesController } from "./catalog/categories.controller";
 import { CatalogCacheService } from "./catalog/catalog-cache.service";
 import { MediaService } from "./catalog/media.service";
-import {
-  AdminMerchandisingController,
-  PublicMerchandisingController,
-} from "./catalog/merchandising.controller";
-import {
-  AdminProductsController,
-  PublicProductsController,
-} from "./catalog/products.controller";
+import { AdminMerchandisingController, PublicMerchandisingController } from "./catalog/merchandising.controller";
+import { AdminProductsController, PublicProductsController } from "./catalog/products.controller";
 import { ProductsService } from "./catalog/products.service";
-import {
-  AdminReviewsController,
-  ProductReviewsController,
-} from "./catalog/reviews.controller";
+import { AdminReviewsController, ProductReviewsController } from "./catalog/reviews.controller";
 import { UploadsController } from "./catalog/uploads.controller";
 import { HealthController } from "./health/health.controller";
 import { AdminCustomersController } from "./admin/customers.controller";
@@ -59,20 +38,10 @@ import { AdminSettingsController } from "./admin/settings.controller";
 import { RolesController } from "./roles/roles.controller";
 import { MeController } from "./users/me.controller";
 import { MeExtrasController } from "./users/me-extras.controller";
-import {
-  AdminCouponsController,
-  AdminOrdersController,
-  AdminStoreController,
-  MyNotificationsController,
-  PaymentWebhookController,
-} from "./commerce/admin.controllers";
+import { AdminCouponsController, AdminOrdersController, AdminStoreController, MyNotificationsController, PaymentWebhookController } from "./commerce/admin.controllers";
 import { CartService } from "./commerce/cart.service";
 import { CheckoutService } from "./commerce/checkout.service";
-import {
-  CartController,
-  OrdersController,
-  StoreController,
-} from "./commerce/commerce.controllers";
+import { CartController, OrdersController, StoreController } from "./commerce/commerce.controllers";
 import { CouponService } from "./commerce/coupon.service";
 import { DistanceService } from "./commerce/distance.service";
 import { InvoiceService } from "./commerce/invoice.service";
@@ -91,20 +60,8 @@ class CoreModule {
   static forRoot(env: Env): DynamicModule {
     return {
       module: CoreModule,
-      providers: [
-        { provide: ENV, useValue: env },
-        PrismaService,
-        RedisService,
-        AuditService,
-        DocumentNumberService,
-      ],
-      exports: [
-        ENV,
-        PrismaService,
-        RedisService,
-        AuditService,
-        DocumentNumberService,
-      ],
+      providers: [{ provide: ENV, useValue: env }, PrismaService, RedisService, AuditService, DocumentNumberService],
+      exports: [ENV, PrismaService, RedisService, AuditService, DocumentNumberService],
     };
   }
 }
@@ -121,10 +78,7 @@ export class AppModule {
             level: env.LOG_LEVEL,
             genReqId: (req: IncomingMessage, res: ServerResponse) => {
               const incoming = req.headers["x-request-id"];
-              const id =
-                typeof incoming === "string" && /^[\w-]{8,64}$/.test(incoming)
-                  ? incoming
-                  : randomUUID();
+              const id = typeof incoming === "string" && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
               res.setHeader("X-Request-Id", id);
               return id;
             },
@@ -143,20 +97,11 @@ export class AppModule {
               ],
               censor: "[redacted]",
             },
-            autoLogging: {
-              ignore: (req) => req.url?.startsWith("/api/v1/health") ?? false,
-            },
-            transport:
-              env.NODE_ENV === "development"
-                ? { target: "pino-pretty", options: { singleLine: true } }
-                : undefined,
+            autoLogging: { ignore: (req) => req.url?.startsWith("/api/v1/health") ?? false },
+            transport: env.NODE_ENV === "development" ? { target: "pino-pretty", options: { singleLine: true } } : undefined,
           },
         }),
-        JwtModule.register({
-          secret: env.JWT_ACCESS_SECRET,
-          signOptions: { algorithm: "HS256", issuer: "erp-api" },
-          verifyOptions: { issuer: "erp-api" },
-        }),
+        JwtModule.register({ secret: env.JWT_ACCESS_SECRET, signOptions: { algorithm: "HS256", issuer: "erp-api" }, verifyOptions: { issuer: "erp-api" } }),
         ThrottlerModule.forRootAsync({
           inject: [RedisService],
           useFactory: (redis: RedisService) => ({

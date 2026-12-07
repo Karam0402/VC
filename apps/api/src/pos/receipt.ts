@@ -52,9 +52,7 @@ const lr = (left: string, right: string, width: number) => {
   const l = ascii(left);
   const r = ascii(right);
   const space = width - l.length - r.length;
-  return space >= 1
-    ? l + " ".repeat(space) + r
-    : `${l.slice(0, Math.max(0, width - r.length - 1))} ${r}`;
+  return space >= 1 ? l + " ".repeat(space) + r : `${l.slice(0, Math.max(0, width - r.length - 1))} ${r}`;
 };
 const amt = (v: string | number) => Number(v).toFixed(2);
 const IST = new Intl.DateTimeFormat("en-IN", {
@@ -67,91 +65,45 @@ const IST = new Intl.DateTimeFormat("en-IN", {
   hour12: true,
 });
 
-export function receiptLines(
-  sale: SaleRow,
-  ctx: ReceiptContext,
-  widthMm: 58 | 80,
-): Line[] {
+export function receiptLines(sale: SaleRow, ctx: ReceiptContext, widthMm: 58 | 80): Line[] {
   const W = widthMm === 58 ? 32 : 48;
   const rule = "-".repeat(W);
   const L: Line[] = [];
-  const center = (t: string, o: Partial<Line> = {}) =>
-    wrap(t, o.big ? Math.floor(W / 2) : W).forEach((x) =>
-      L.push({ text: x, center: true, ...o }),
-    );
-  const row = (a: string, b: string, o: Partial<Line> = {}) =>
-    L.push({ text: lr(a, b, W), ...o });
+  const center = (t: string, o: Partial<Line> = {}) => wrap(t, o.big ? Math.floor(W / 2) : W).forEach((x) => L.push({ text: x, center: true, ...o }));
+  const row = (a: string, b: string, o: Partial<Line> = {}) => L.push({ text: lr(a, b, W), ...o });
 
   center(ctx.businessName, { bold: true, big: true });
-  if (ctx.legalName && ctx.legalName !== ctx.businessName)
-    center(ctx.legalName);
-  center(
-    [
-      ctx.branch.addressLine1,
-      ctx.branch.addressLine2,
-      `${ctx.branch.city} ${ctx.branch.pincode}`,
-    ]
-      .filter(Boolean)
-      .join(", "),
-  );
+  if (ctx.legalName && ctx.legalName !== ctx.businessName) center(ctx.legalName);
+  center([ctx.branch.addressLine1, ctx.branch.addressLine2, `${ctx.branch.city} ${ctx.branch.pincode}`].filter(Boolean).join(", "));
   if (ctx.branch.phone) center(`Ph: ${ctx.branch.phone}`);
   if (ctx.gstin) center(`GSTIN: ${ctx.gstin}`);
   if (ctx.fssai) center(`FSSAI: ${ctx.fssai}`);
   L.push({ text: rule });
-  center(
-    sale.status === "CANCELLED"
-      ? "CANCELLED BILL"
-      : ctx.gstin
-        ? "TAX INVOICE"
-        : "BILL OF SUPPLY",
-    { bold: true },
-  );
+  center(sale.status === "CANCELLED" ? "CANCELLED BILL" : ctx.gstin ? "TAX INVOICE" : "BILL OF SUPPLY", { bold: true });
   if (ctx.reprint) center("(DUPLICATE)");
   row(`Bill: ${sale.billNumber ?? "HELD"}`, "");
   row(IST.format(sale.completedAt ?? sale.createdAt), "");
-  row(
-    `Cashier: ${sale.cashier.user.fullName ?? "-"}`,
-    sale.session.terminal.name,
-  );
-  if (sale.customerName || sale.customerPhone)
-    row(
-      `Customer: ${sale.customerName ?? ""}`,
-      sale.customerPhone ? sale.customerPhone.replace(/^\+91/, "") : "",
-    );
+  row(`Cashier: ${sale.cashier.user.fullName ?? "-"}`, sale.session.terminal.name);
+  if (sale.customerName || sale.customerPhone) row(`Customer: ${sale.customerName ?? ""}`, sale.customerPhone ? sale.customerPhone.replace(/^\+91/, "") : "");
   L.push({ text: rule });
 
   // Items: name on its own line(s), then qty x rate and amount.
   row("Item", "Amount", { bold: true });
   for (const i of sale.items) {
-    const name =
-      i.variantName && i.variantName !== "Regular"
-        ? `${i.productName} (${i.variantName})`
-        : i.productName;
+    const name = i.variantName && i.variantName !== "Regular" ? `${i.productName} (${i.variantName})` : i.productName;
     wrap(name, W).forEach((t) => L.push({ text: t }));
     for (const a of i.addons as Array<{ name: string; quantity: number }>)
       L.push({
-        text: ascii(
-          `  + ${a.name}${a.quantity > 1 ? ` x${a.quantity}` : ""}`,
-        ).slice(0, W),
+        text: ascii(`  + ${a.name}${a.quantity > 1 ? ` x${a.quantity}` : ""}`).slice(0, W),
       });
-    row(
-      `  ${Number(i.quantity)} x ${amt(i.unitPrice.toFixed(2))}`,
-      amt(i.lineSubtotal.toFixed(2)),
-    );
+    row(`  ${Number(i.quantity)} x ${amt(i.unitPrice.toFixed(2))}`, amt(i.lineSubtotal.toFixed(2)));
   }
   L.push({ text: rule });
   row("Subtotal", amt(sale.subtotal.toFixed(2)));
-  if (Number(sale.discountTotal) > 0)
-    row(
-      `Discount${sale.coupon ? ` (${sale.coupon.code})` : ""}`,
-      `-${amt(sale.discountTotal.toFixed(2))}`,
-    );
+  if (Number(sale.discountTotal) > 0) row(`Discount${sale.coupon ? ` (${sale.coupon.code})` : ""}`, `-${amt(sale.discountTotal.toFixed(2))}`);
 
   // GST summary by rate (CGST + SGST halves for counter sales).
-  const byRate = new Map<
-    number,
-    { taxable: number; cgst: number; sgst: number; igst: number }
-  >();
+  const byRate = new Map<number, { taxable: number; cgst: number; sgst: number; igst: number }>();
   for (const i of sale.items) {
     const k = Number(i.taxRate);
     const cur = byRate.get(k) ?? { taxable: 0, cgst: 0, sgst: 0, igst: 0 };
@@ -169,29 +121,15 @@ export function receiptLines(
       row(`SGST ${rate / 2}% on ${amt(v.taxable)}`, amt(v.sgst));
     }
   }
-  if (Number(sale.roundOff) !== 0)
-    row("Round off", amt(sale.roundOff.toFixed(2)));
+  if (Number(sale.roundOff) !== 0) row("Round off", amt(sale.roundOff.toFixed(2)));
   L.push({ text: rule });
   row("TOTAL Rs.", amt(sale.grandTotal.toFixed(2)), { bold: true });
   L.push({ text: rule });
-  for (const p of sale.payments)
-    row(
-      `Paid ${p.method === "CASH" ? "cash" : p.method}${p.reference ? ` ${p.reference}` : ""}`,
-      amt(p.amount.toFixed(2)),
-    );
-  if (Number(sale.changeReturned) > 0)
-    row("Change", amt(sale.changeReturned.toFixed(2)));
-  for (const r of sale.refunds)
-    row(
-      `Refund ${r.creditNoteNumber ?? ""}`.trim(),
-      `-${amt(r.amount.toFixed(2))}`,
-    );
-  if (sale.loyaltyPointsEarned > 0)
-    row("Points earned", String(sale.loyaltyPointsEarned));
-  if (sale.cancelReason && sale.status === "CANCELLED")
-    wrap(`Cancelled: ${sale.cancelReason}`, W).forEach((t) =>
-      L.push({ text: t }),
-    );
+  for (const p of sale.payments) row(`Paid ${p.method === "CASH" ? "cash" : p.method}${p.reference ? ` ${p.reference}` : ""}`, amt(p.amount.toFixed(2)));
+  if (Number(sale.changeReturned) > 0) row("Change", amt(sale.changeReturned.toFixed(2)));
+  for (const r of sale.refunds) row(`Refund ${r.creditNoteNumber ?? ""}`.trim(), `-${amt(r.amount.toFixed(2))}`);
+  if (sale.loyaltyPointsEarned > 0) row("Points earned", String(sale.loyaltyPointsEarned));
+  if (sale.cancelReason && sale.status === "CANCELLED") wrap(`Cancelled: ${sale.cancelReason}`, W).forEach((t) => L.push({ text: t }));
   L.push({ text: "" });
   center(ctx.footer || "Thank you! Visit again.");
   return L;
@@ -199,18 +137,11 @@ export function receiptLines(
 
 export function receiptText(lines: Line[], widthMm: 58 | 80): string {
   const W = widthMm === 58 ? 32 : 48;
-  return lines
-    .map((l) =>
-      l.center ? l.text.padStart(Math.floor((W + l.text.length) / 2)) : l.text,
-    )
-    .join("\n");
+  return lines.map((l) => (l.center ? l.text.padStart(Math.floor((W + l.text.length) / 2)) : l.text)).join("\n");
 }
 
 /** ESC/POS: init, per-line alignment and emphasis, feed, partial cut; optionally open the cash drawer first. */
-export function receiptEscPos(
-  lines: Line[],
-  opts: { openDrawer: boolean },
-): Uint8Array {
+export function receiptEscPos(lines: Line[], opts: { openDrawer: boolean }): Uint8Array {
   const out: number[] = [];
   const push = (...b: number[]) => out.push(...b);
   push(0x1b, 0x40); // ESC @ init

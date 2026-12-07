@@ -1,18 +1,6 @@
 "use client";
-import {
-  ApiError,
-  formatINR,
-  newIdempotencyKey,
-  type PosBootstrap,
-  type PosProduct,
-  type PosSale,
-} from "@erp/api-client";
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { ApiError, formatINR, newIdempotencyKey, type PosBootstrap, type PosProduct, type PosSale } from "@erp/api-client";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth";
 import { FormError } from "@/components/field";
@@ -22,19 +10,7 @@ import { ReceiptModal } from "@/components/pos/receipt";
 import { OpenShift, ShiftMenu } from "@/components/pos/shift";
 import { ErrorText, Modal, Skeleton } from "@/components/ui";
 import { apiErrors, type FieldErrors } from "@/lib/form";
-import {
-  addLine,
-  cartBody,
-  cartFromSale,
-  emptyCart,
-  pos,
-  toPaise,
-  useBootstrap,
-  useCatalog,
-  usePersistentCart,
-  type Cart,
-  type CartAddon,
-} from "@/lib/pos";
+import { addLine, cartBody, cartFromSale, emptyCart, pos, toPaise, useBootstrap, useCatalog, usePersistentCart, type Cart, type CartAddon } from "@/lib/pos";
 
 const DIET_DOT: Record<string, string> = {
   VEG: "#15803d",
@@ -83,13 +59,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
   // "/" jumps to the search box; barcode scanners type into it and press Enter.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (
-        e.key === "/" &&
-        !(
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement
-        )
-      ) {
+      if (e.key === "/" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
         e.preventDefault();
         searchRef.current?.focus();
       }
@@ -100,13 +70,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
 
   const shown = useMemo(() => {
     const t = search.trim().toLowerCase();
-    return products.filter(
-      (p) =>
-        (!category || p.category.id === category) &&
-        (!t ||
-          p.name.toLowerCase().includes(t) ||
-          p.variants.some((v) => v.sku.toLowerCase() === t || v.barcode === t)),
-    );
+    return products.filter((p) => (!category || p.category.id === category) && (!t || p.name.toLowerCase().includes(t) || p.variants.some((v) => v.sku.toLowerCase() === t || v.barcode === t)));
   }, [products, search, category]);
 
   const choose = (p: PosProduct, variantId?: string) => {
@@ -121,9 +85,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
     if (!code) return;
     const lower = code.toLowerCase();
     for (const p of products) {
-      const v = p.variants.find(
-        (x) => x.barcode === code || x.sku.toLowerCase() === lower,
-      );
+      const v = p.variants.find((x) => x.barcode === code || x.sku.toLowerCase() === lower);
       if (v) {
         choose(p, v.id);
         setSearch("");
@@ -135,11 +97,7 @@ function Till({ boot }: { boot: PosBootstrap }) {
       setSearch("");
       return;
     }
-    setNotice(
-      shown.length
-        ? "More than one item matches. Tap the one you want."
-        : `Nothing on the counter menu matches “${code}”.`,
-    );
+    setNotice(shown.length ? "More than one item matches. Tap the one you want." : `Nothing on the counter menu matches “${code}”.`);
   };
 
   const body = cart.lines.length ? cartBody(cart) : null;
@@ -171,21 +129,13 @@ function Till({ boot }: { boot: PosBootstrap }) {
   const setQty = (key: string, qty: number) =>
     setCart({
       ...cart,
-      lines:
-        qty <= 0
-          ? cart.lines.filter((l) => l.key !== key)
-          : cart.lines.map((l) =>
-              l.key === key ? { ...l, quantity: Math.min(999, qty) } : l,
-            ),
+      lines: qty <= 0 ? cart.lines.filter((l) => l.key !== key) : cart.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(999, qty) } : l)),
     });
 
   return (
     <div className="grid h-full min-h-0 grid-rows-[auto_1fr] lg:grid-cols-[1fr_400px] lg:grid-rows-1">
       {/* Menu */}
-      <section
-        aria-label="Menu"
-        className="flex min-h-0 flex-col gap-3 overflow-hidden p-3"
-      >
+      <section aria-label="Menu" className="flex min-h-0 flex-col gap-3 overflow-hidden p-3">
         <div className="flex flex-wrap items-center gap-2">
           <form
             className="min-w-60 flex-1"
@@ -211,24 +161,12 @@ function Till({ boot }: { boot: PosBootstrap }) {
           <ShiftMenu boot={boot} />
         </div>
         {notice ? (
-          <p
-            role="status"
-            className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900"
-          >
+          <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {notice}
           </p>
         ) : null}
-        <div
-          className="flex gap-1 overflow-x-auto pb-1"
-          role="group"
-          aria-label="Categories"
-        >
-          <button
-            type="button"
-            aria-pressed={!category}
-            className={`chip ${!category ? "border-brand-500 bg-brand-500 text-white" : "border-stone-300 bg-white"}`}
-            onClick={() => setCategory(null)}
-          >
+        <div className="flex gap-1 overflow-x-auto pb-1" role="group" aria-label="Categories">
+          <button type="button" aria-pressed={!category} className={`chip ${!category ? "border-brand-500 bg-brand-500 text-white" : "border-stone-300 bg-white"}`} onClick={() => setCategory(null)}>
             All
           </button>
           {catalog.data?.categories.map((c) => (
@@ -268,14 +206,10 @@ function Till({ boot }: { boot: PosBootstrap }) {
                             background: DIET_DOT[p.dietType] ?? "#a8a29e",
                           }}
                         />
-                        <span className="text-sm leading-snug font-medium">
-                          {p.name}
-                        </span>
+                        <span className="text-sm leading-snug font-medium">{p.name}</span>
                       </span>
                       <span className="mt-auto pt-2 text-sm font-semibold text-choco-700 tabular-nums">
-                        {prices.length > 1 && Math.max(...prices) !== min
-                          ? "from "
-                          : ""}
+                        {prices.length > 1 && Math.max(...prices) !== min ? "from " : ""}
                         {formatINR(min)}
                       </span>
                     </button>
@@ -285,29 +219,17 @@ function Till({ boot }: { boot: PosBootstrap }) {
             </ul>
           ) : (
             <p className="p-8 text-center text-sm text-stone-500">
-              {products.length
-                ? "No items match."
-                : "Nothing is on sale at the counter yet. Turn on “Sold at the counter” for products in the catalogue."}
+              {products.length ? "No items match." : "Nothing is on sale at the counter yet. Turn on “Sold at the counter” for products in the catalogue."}
             </p>
           )}
         </div>
       </section>
 
       {/* Bill */}
-      <section
-        aria-label="Current bill"
-        className="flex min-h-0 flex-col border-t border-stone-200 bg-white lg:border-t-0 lg:border-l"
-      >
+      <section aria-label="Current bill" className="flex min-h-0 flex-col border-t border-stone-200 bg-white lg:border-t-0 lg:border-l">
         <div className="flex items-center gap-2 border-b border-stone-200 px-3 py-2">
-          <h2 className="font-semibold">
-            {cart.holdLabel ? `Bill: ${cart.holdLabel}` : "New bill"}
-          </h2>
-          <button
-            type="button"
-            className="btn-ghost ml-auto px-2 py-1 text-sm"
-            onClick={() => setPanel("held")}
-            data-testid="held-button"
-          >
+          <h2 className="font-semibold">{cart.holdLabel ? `Bill: ${cart.holdLabel}` : "New bill"}</h2>
+          <button type="button" className="btn-ghost ml-auto px-2 py-1 text-sm" onClick={() => setPanel("held")} data-testid="held-button">
             Held bills ({held.length})
           </button>
         </div>
@@ -329,81 +251,37 @@ function Till({ boot }: { boot: PosBootstrap }) {
               {cart.lines.map((l, i) => {
                 const ql = q?.lines[i];
                 return (
-                  <li
-                    key={l.key}
-                    className="flex items-center gap-2 px-3 py-2"
-                    data-testid="cart-line"
-                  >
+                  <li key={l.key} className="flex items-center gap-2 px-3 py-2" data-testid="cart-line">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{l.name}</p>
                       <p className="truncate text-xs text-stone-500">
                         {l.variantName}
-                        {l.addons.length
-                          ? ` + ${l.addons.map((a) => `${a.name}${a.quantity > 1 ? ` ×${a.quantity}` : ""}`).join(", ")}`
-                          : ""}
+                        {l.addons.length ? ` + ${l.addons.map((a) => `${a.name}${a.quantity > 1 ? ` ×${a.quantity}` : ""}`).join(", ")}` : ""}
                       </p>
                     </div>
-                    <div
-                      className="flex items-center"
-                      role="group"
-                      aria-label={`Quantity of ${l.name}`}
-                    >
-                      <button
-                        type="button"
-                        className="btn-outline size-8 p-0"
-                        aria-label="One less"
-                        onClick={() => setQty(l.key, l.quantity - 1)}
-                      >
+                    <div className="flex items-center" role="group" aria-label={`Quantity of ${l.name}`}>
+                      <button type="button" className="btn-outline size-8 p-0" aria-label="One less" onClick={() => setQty(l.key, l.quantity - 1)}>
                         −
                       </button>
-                      <span
-                        className="w-8 text-center text-sm tabular-nums"
-                        data-testid="line-qty"
-                      >
+                      <span className="w-8 text-center text-sm tabular-nums" data-testid="line-qty">
                         {l.quantity}
                       </span>
-                      <button
-                        type="button"
-                        className="btn-outline size-8 p-0"
-                        aria-label="One more"
-                        onClick={() => setQty(l.key, l.quantity + 1)}
-                      >
+                      <button type="button" className="btn-outline size-8 p-0" aria-label="One more" onClick={() => setQty(l.key, l.quantity + 1)}>
                         +
                       </button>
                     </div>
                     <span className="w-20 text-right text-sm tabular-nums">
-                      {ql
-                        ? formatINR(ql.lineTotal)
-                        : formatINR(
-                            ((toPaise(l.price) +
-                              l.addons.reduce(
-                                (s, a) => s + toPaise(a.price) * a.quantity,
-                                0,
-                              )) *
-                              l.quantity) /
-                              100,
-                          )}
+                      {ql ? formatINR(ql.lineTotal) : formatINR(((toPaise(l.price) + l.addons.reduce((s, a) => s + toPaise(a.price) * a.quantity, 0)) * l.quantity) / 100)}
                     </span>
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="p-8 text-center text-sm text-stone-500">
-              Tap an item or scan a barcode to start a bill.
-            </p>
+            <p className="p-8 text-center text-sm text-stone-500">Tap an item or scan a barcode to start a bill.</p>
           )}
         </div>
-        <BillFooter
-          boot={boot}
-          cart={cart}
-          setCart={setCart}
-          quote={q}
-          quoteError={quoteError}
-          loading={quote.isFetching}
-          onPay={() => setPaying(true)}
-          onHold={() => setPanel("hold")}
-        />
+        <BillFooter boot={boot} cart={cart} setCart={setCart} quote={q} quoteError={quoteError} loading={quote.isFetching} onPay={() => setPaying(true)} onHold={() => setPanel("hold")} />
       </section>
 
       {picking ? (
@@ -411,21 +289,10 @@ function Till({ boot }: { boot: PosBootstrap }) {
           product={picking.product}
           initialVariant={picking.variantId}
           onClose={() => setPicking(null)}
-          onAdd={(variantId, addons, qty) => (
-            setCart(addLine(cart, picking.product, variantId, addons, qty)),
-            setPicking(null)
-          )}
+          onAdd={(variantId, addons, qty) => (setCart(addLine(cart, picking.product, variantId, addons, qty)), setPicking(null))}
         />
       ) : null}
-      {paying && q ? (
-        <PayModal
-          cart={cart}
-          sessionId={session.id}
-          total={q.totals.total}
-          onClose={() => setPaying(false)}
-          onPaid={paid}
-        />
-      ) : null}
+      {paying && q ? <PayModal cart={cart} sessionId={session.id} total={q.totals.total} onClose={() => setPaying(false)} onPaid={paid} /> : null}
       {panel === "hold" ? (
         <HoldModal
           cart={cart}
@@ -446,25 +313,14 @@ function Till({ boot }: { boot: PosBootstrap }) {
           onRecall={(sale) => {
             const { cart: c, missing } = cartFromSale(sale, products);
             setCart(c);
-            setNotice(
-              missing.length
-                ? `Not on the counter menu any more, left off the bill: ${missing.join(", ")}`
-                : null,
-            );
+            setNotice(missing.length ? `Not on the counter menu any more, left off the bill: ${missing.join(", ")}` : null);
             setPanel(null);
           }}
           onDiscarded={() => qc.invalidateQueries({ queryKey: ["pos-held"] })}
         />
       ) : null}
-      <ReceiptModal
-        saleId={receiptFor}
-        onClose={() => (setReceiptFor(null), searchRef.current?.focus())}
-      >
-        <button
-          type="button"
-          className="btn-outline"
-          onClick={() => (setReceiptFor(null), searchRef.current?.focus())}
-        >
+      <ReceiptModal saleId={receiptFor} onClose={() => (setReceiptFor(null), searchRef.current?.focus())}>
+        <button type="button" className="btn-outline" onClick={() => (setReceiptFor(null), searchRef.current?.focus())}>
           New bill
         </button>
       </ReceiptModal>
@@ -495,12 +351,8 @@ function BillFooter({
   const [discountOpen, setDiscountOpen] = useState(false);
   useEffect(() => setCoupon(cart.couponCode), [cart.couponCode]);
   const t = quote?.totals;
-  const couponProblem =
-    quoteError &&
-    (quoteError.code === "COUPON_INVALID" ||
-      quoteError.code === "COUPON_NOT_APPLICABLE");
-  const balance =
-    cart.customer?.loyaltyBalance ?? quote?.customer?.loyaltyBalance ?? 0;
+  const couponProblem = quoteError && (quoteError.code === "COUPON_INVALID" || quoteError.code === "COUPON_NOT_APPLICABLE");
+  const balance = cart.customer?.loyaltyBalance ?? quote?.customer?.loyaltyBalance ?? 0;
   const empty = !cart.lines.length;
   return (
     <div className="space-y-2 border-t border-stone-200 p-3">
@@ -515,39 +367,19 @@ function BillFooter({
           <label htmlFor="pos-coupon" className="sr-only">
             Coupon code
           </label>
-          <input
-            id="pos-coupon"
-            className="input py-1.5 uppercase"
-            placeholder="Coupon"
-            value={coupon}
-            onChange={(e) => setCoupon(e.target.value)}
-            disabled={empty}
-          />
+          <input id="pos-coupon" className="input py-1.5 uppercase" placeholder="Coupon" value={coupon} onChange={(e) => setCoupon(e.target.value)} disabled={empty} />
           {cart.couponCode ? (
-            <button
-              type="button"
-              className="btn-ghost px-2"
-              onClick={() => setCart({ ...cart, couponCode: "" })}
-            >
+            <button type="button" className="btn-ghost px-2" onClick={() => setCart({ ...cart, couponCode: "" })}>
               Remove
             </button>
           ) : (
-            <button
-              type="submit"
-              className="btn-outline px-2"
-              disabled={empty || !coupon.trim()}
-            >
+            <button type="submit" className="btn-outline px-2" disabled={empty || !coupon.trim()}>
               Apply
             </button>
           )}
         </form>
         {boot.can.discount ? (
-          <button
-            type="button"
-            className="btn-outline px-2"
-            disabled={empty}
-            onClick={() => setDiscountOpen(true)}
-          >
+          <button type="button" className="btn-outline px-2" disabled={empty} onClick={() => setDiscountOpen(true)}>
             {cart.manualDiscount ? "Edit discount" : "Discount"}
           </button>
         ) : null}
@@ -563,35 +395,21 @@ function BillFooter({
             onChange={(e) =>
               setCart({
                 ...cart,
-                loyaltyPoints: Math.min(
-                  balance,
-                  Number(e.target.value.replace(/\D/g, "")) || 0,
-                ),
+                loyaltyPoints: Math.min(balance, Number(e.target.value.replace(/\D/g, "")) || 0),
               })
             }
           />
         </label>
       ) : null}
       {quoteError ? (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
-        >
+        <div role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
           <span className="flex-1">{quoteError.message}</span>
           {couponProblem ? (
-            <button
-              type="button"
-              className="font-semibold underline"
-              onClick={() => setCart({ ...cart, couponCode: "" })}
-            >
+            <button type="button" className="font-semibold underline" onClick={() => setCart({ ...cart, couponCode: "" })}>
               Remove coupon
             </button>
           ) : cart.manualDiscount && quoteError.code === "APPROVAL_REQUIRED" ? (
-            <button
-              type="button"
-              className="font-semibold underline"
-              onClick={() => setCart({ ...cart, manualDiscount: null })}
-            >
+            <button type="button" className="font-semibold underline" onClick={() => setCart({ ...cart, manualDiscount: null })}>
               Remove discount
             </button>
           ) : null}
@@ -612,11 +430,7 @@ function BillFooter({
           <div className="flex justify-between text-green-800">
             <dt>
               Discount{" "}
-              <button
-                type="button"
-                className="text-xs underline"
-                onClick={() => setCart({ ...cart, manualDiscount: null })}
-              >
+              <button type="button" className="text-xs underline" onClick={() => setCart({ ...cart, manualDiscount: null })}>
                 remove
               </button>
             </dt>
@@ -631,67 +445,30 @@ function BillFooter({
         ) : null}
         {t && (Number(t.tax) || Number(t.roundOff)) ? (
           <div className="flex justify-between text-xs text-stone-500">
-            <dt>
-              {Number(t.tax)
-                ? `Incl. CGST ${formatINR(t.cgst)} + SGST ${formatINR(t.sgst)}`
-                : ""}
-            </dt>
-            <dd className="tabular-nums">
-              {Number(t.roundOff) ? `Round off ${formatINR(t.roundOff)}` : ""}
-            </dd>
+            <dt>{Number(t.tax) ? `Incl. CGST ${formatINR(t.cgst)} + SGST ${formatINR(t.sgst)}` : ""}</dt>
+            <dd className="tabular-nums">{Number(t.roundOff) ? `Round off ${formatINR(t.roundOff)}` : ""}</dd>
           </div>
         ) : null}
         <div className="flex items-baseline justify-between pt-1">
           <dt className="font-semibold">Total</dt>
-          <dd
-            className="text-2xl font-bold tabular-nums"
-            data-testid="bill-total"
-          >
+          <dd className="text-2xl font-bold tabular-nums" data-testid="bill-total">
             {t ? formatINR(t.total) : "₹0"}
           </dd>
         </div>
-        {quote?.loyalty.willEarn ? (
-          <p className="text-right text-xs text-stone-500">
-            Earns {quote.loyalty.willEarn} points
-          </p>
-        ) : null}
+        {quote?.loyalty.willEarn ? <p className="text-right text-xs text-stone-500">Earns {quote.loyalty.willEarn} points</p> : null}
       </dl>
       <div className="grid grid-cols-[auto_auto_1fr] gap-2">
-        <button
-          type="button"
-          className="btn-outline"
-          disabled={empty}
-          onClick={() => setCart(emptyCart())}
-        >
+        <button type="button" className="btn-outline" disabled={empty} onClick={() => setCart(emptyCart())}>
           Clear
         </button>
-        <button
-          type="button"
-          className="btn-outline"
-          disabled={empty}
-          onClick={onHold}
-        >
+        <button type="button" className="btn-outline" disabled={empty} onClick={onHold}>
           Hold
         </button>
-        <button
-          type="button"
-          className="btn-primary py-3 text-base"
-          disabled={empty || !quote || !!quoteError}
-          onClick={onPay}
-        >
+        <button type="button" className="btn-primary py-3 text-base" disabled={empty || !quote || !!quoteError} onClick={onPay}>
           Pay {t ? formatINR(t.total) : ""}
         </button>
       </div>
-      {discountOpen ? (
-        <DiscountModal
-          cart={cart}
-          onClose={() => setDiscountOpen(false)}
-          onSave={(d) => (
-            setCart({ ...cart, manualDiscount: d }),
-            setDiscountOpen(false)
-          )}
-        />
-      ) : null}
+      {discountOpen ? <DiscountModal cart={cart} onClose={() => setDiscountOpen(false)} onSave={(d) => (setCart({ ...cart, manualDiscount: d }), setDiscountOpen(false))} /> : null}
     </div>
   );
 }
@@ -707,14 +484,10 @@ function Picker({
   onClose: () => void;
   onAdd: (variantId: string, addons: CartAddon[], qty: number) => void;
 }) {
-  const [variantId, setVariantId] = useState(
-    initialVariant ?? product.variants[0]!.id,
-  );
+  const [variantId, setVariantId] = useState(initialVariant ?? product.variants[0]!.id);
   const [addons, setAddons] = useState<Record<string, number>>({});
   const [qty, setQty] = useState(1);
-  const groups = [
-    ...new Set(product.addons.map((a) => a.groupName ?? "Add-ons")),
-  ];
+  const groups = [...new Set(product.addons.map((a) => a.groupName ?? "Add-ons"))];
   return (
     <Modal open title={product.name} onClose={onClose}>
       <form
@@ -745,18 +518,10 @@ function Picker({
                   className={`flex cursor-pointer items-center justify-between rounded-lg border p-3 text-sm ${variantId === v.id ? "border-brand-400 bg-brand-50" : "border-stone-300"}`}
                 >
                   <span>
-                    <input
-                      type="radio"
-                      className="sr-only"
-                      name="variant"
-                      checked={variantId === v.id}
-                      onChange={() => setVariantId(v.id)}
-                    />
+                    <input type="radio" className="sr-only" name="variant" checked={variantId === v.id} onChange={() => setVariantId(v.id)} />
                     {v.name}
                   </span>
-                  <span className="font-semibold tabular-nums">
-                    {formatINR(v.price)}
-                  </span>
+                  <span className="font-semibold tabular-nums">{formatINR(v.price)}</span>
                 </label>
               ))}
             </div>
@@ -771,10 +536,7 @@ function Picker({
                 .map((a) => (
                   <div key={a.id} className="flex items-center gap-2 text-sm">
                     <span className="flex-1">
-                      {a.name}{" "}
-                      <span className="text-stone-500">
-                        +{formatINR(a.price)}
-                      </span>
+                      {a.name} <span className="text-stone-500">+{formatINR(a.price)}</span>
                     </span>
                     <button
                       type="button"
@@ -790,9 +552,7 @@ function Picker({
                     >
                       −
                     </button>
-                    <span className="w-6 text-center tabular-nums">
-                      {addons[a.id] ?? 0}
-                    </span>
+                    <span className="w-6 text-center tabular-nums">{addons[a.id] ?? 0}</span>
                     <button
                       type="button"
                       className="btn-outline size-8 p-0"
@@ -814,22 +574,11 @@ function Picker({
         ))}
         <div className="flex items-center gap-2">
           <span className="label mb-0 flex-1">Quantity</span>
-          <button
-            type="button"
-            className="btn-outline size-9 p-0"
-            aria-label="One less"
-            disabled={qty <= 1}
-            onClick={() => setQty(qty - 1)}
-          >
+          <button type="button" className="btn-outline size-9 p-0" aria-label="One less" disabled={qty <= 1} onClick={() => setQty(qty - 1)}>
             −
           </button>
           <span className="w-8 text-center tabular-nums">{qty}</span>
-          <button
-            type="button"
-            className="btn-outline size-9 p-0"
-            aria-label="One more"
-            onClick={() => setQty(qty + 1)}
-          >
+          <button type="button" className="btn-outline size-9 p-0" aria-label="One more" onClick={() => setQty(qty + 1)}>
             +
           </button>
         </div>
@@ -841,18 +590,8 @@ function Picker({
   );
 }
 
-function DiscountModal({
-  cart,
-  onClose,
-  onSave,
-}: {
-  cart: Cart;
-  onClose: () => void;
-  onSave: (d: Cart["manualDiscount"]) => void;
-}) {
-  const [d, setD] = useState(
-    cart.manualDiscount ?? { type: "PERCENT" as const, value: "", reason: "" },
-  );
+function DiscountModal({ cart, onClose, onSave }: { cart: Cart; onClose: () => void; onSave: (d: Cart["manualDiscount"]) => void }) {
+  const [d, setD] = useState(cart.manualDiscount ?? { type: "PERCENT" as const, value: "", reason: "" });
   const [error, setError] = useState<string>();
   return (
     <Modal open title="Discount on this bill" onClose={onClose}>
@@ -862,12 +601,8 @@ function DiscountModal({
           e.preventDefault();
           const n = Number(d.value);
           if (!(n > 0)) return setError("Enter the discount");
-          if (d.type === "PERCENT" && n > 100)
-            return setError("A percentage can't be more than 100");
-          if (d.reason.trim().length < 3)
-            return setError(
-              "Say why (for example: staff, regular customer, damaged box)",
-            );
+          if (d.type === "PERCENT" && n > 100) return setError("A percentage can't be more than 100");
+          if (d.reason.trim().length < 3) return setError("Say why (for example: staff, regular customer, damaged box)");
           onSave({
             type: d.type,
             value: n.toFixed(2),
@@ -875,45 +610,20 @@ function DiscountModal({
           });
         }}
       >
-        <div
-          className="flex gap-2"
-          role="radiogroup"
-          aria-label="Discount type"
-        >
+        <div className="flex gap-2" role="radiogroup" aria-label="Discount type">
           {(["PERCENT", "AMOUNT"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={d.type === t}
-              className={d.type === t ? "btn-primary" : "btn-outline"}
-              onClick={() => setD({ ...d, type: t })}
-            >
+            <button key={t} type="button" role="radio" aria-checked={d.type === t} className={d.type === t ? "btn-primary" : "btn-outline"} onClick={() => setD({ ...d, type: t })}>
               {t === "PERCENT" ? "Percent (%)" : "Amount (₹)"}
             </button>
           ))}
         </div>
         <label className="block">
-          <span className="label">
-            {d.type === "PERCENT" ? "Percent off" : "Rupees off"}
-          </span>
-          <input
-            className="input"
-            inputMode="decimal"
-            value={d.value}
-            autoFocus
-            onChange={(e) =>
-              setD({ ...d, value: e.target.value.replace(/[^\d.]/g, "") })
-            }
-          />
+          <span className="label">{d.type === "PERCENT" ? "Percent off" : "Rupees off"}</span>
+          <input className="input" inputMode="decimal" value={d.value} autoFocus onChange={(e) => setD({ ...d, value: e.target.value.replace(/[^\d.]/g, "") })} />
         </label>
         <label className="block">
           <span className="label">Reason</span>
-          <input
-            className="input"
-            value={d.reason}
-            onChange={(e) => setD({ ...d, reason: e.target.value })}
-          />
+          <input className="input" value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} />
         </label>
         <FormError message={error} />
         <div className="flex gap-2">
@@ -921,11 +631,7 @@ function DiscountModal({
             Apply discount
           </button>
           {cart.manualDiscount ? (
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => onSave(null)}
-            >
+            <button type="button" className="btn-ghost" onClick={() => onSave(null)}>
               Remove discount
             </button>
           ) : null}
@@ -935,17 +641,7 @@ function DiscountModal({
   );
 }
 
-function HoldModal({
-  cart,
-  sessionId,
-  onClose,
-  onHeld,
-}: {
-  cart: Cart;
-  sessionId: string;
-  onClose: () => void;
-  onHeld: () => void;
-}) {
+function HoldModal({ cart, sessionId, onClose, onHeld }: { cart: Cart; sessionId: string; onClose: () => void; onHeld: () => void }) {
   const [label, setLabel] = useState(cart.holdLabel ?? "");
   const [key] = useState(newIdempotencyKey);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -978,14 +674,7 @@ function HoldModal({
       >
         <label className="block">
           <span className="label">Name for this bill</span>
-          <input
-            className="input"
-            value={label}
-            maxLength={40}
-            autoFocus
-            placeholder="Table 4, Mr Sharma, blue shirt"
-            onChange={(e) => setLabel(e.target.value)}
-          />
+          <input className="input" value={label} maxLength={40} autoFocus placeholder="Table 4, Mr Sharma, blue shirt" onChange={(e) => setLabel(e.target.value)} />
         </label>
         <FormError message={errors._ ?? Object.values(errors)[0]} />
         <button type="submit" className="btn-primary" disabled={m.isPending}>
@@ -996,30 +685,14 @@ function HoldModal({
   );
 }
 
-function HeldModal({
-  held,
-  busy,
-  onClose,
-  onRecall,
-  onDiscarded,
-}: {
-  held: PosSale[];
-  busy: boolean;
-  onClose: () => void;
-  onRecall: (s: PosSale) => void;
-  onDiscarded: () => void;
-}) {
+function HeldModal({ held, busy, onClose, onRecall, onDiscarded }: { held: PosSale[]; busy: boolean; onClose: () => void; onRecall: (s: PosSale) => void; onDiscarded: () => void }) {
   const discard = useMutation({
     mutationFn: (id: string) => pos.sales.discard(id),
     onSuccess: onDiscarded,
   });
   return (
     <Modal open title="Bills on hold" onClose={onClose}>
-      {busy ? (
-        <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Hold or clear the current bill before recalling another.
-        </p>
-      ) : null}
+      {busy ? <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Hold or clear the current bill before recalling another.</p> : null}
       <ErrorText error={discard.error} />
       {held.length ? (
         <ul className="divide-y divide-stone-100" data-testid="held-list">
@@ -1028,24 +701,13 @@ function HeldModal({
               <div className="flex-1">
                 <p className="font-medium">{s.holdLabel}</p>
                 <p className="text-xs text-stone-500">
-                  {s.items.length} item{s.items.length === 1 ? "" : "s"} ·{" "}
-                  {formatINR(s.totals.total)} · {s.cashier}
+                  {s.items.length} item{s.items.length === 1 ? "" : "s"} · {formatINR(s.totals.total)} · {s.cashier}
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={discard.isPending}
-                onClick={() => discard.mutate(s.id)}
-              >
+              <button type="button" className="btn-ghost" disabled={discard.isPending} onClick={() => discard.mutate(s.id)}>
                 Discard
               </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={() => onRecall(s)}
-              >
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => onRecall(s)}>
                 Recall
               </button>
             </li>

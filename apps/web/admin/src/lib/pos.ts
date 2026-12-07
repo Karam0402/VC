@@ -1,10 +1,5 @@
 "use client";
-import type {
-  PosCartInput,
-  PosCustomer,
-  PosProduct,
-  PosSale,
-} from "@erp/api-client";
+import type { PosCartInput, PosCustomer, PosProduct, PosSale } from "@erp/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "./api";
@@ -20,8 +15,7 @@ export const METHOD_LABEL: Record<string, string> = {
 };
 
 /** Rupee strings to whole paise, so tender maths never uses floating point totals. */
-export const toPaise = (v: string | number | null | undefined) =>
-  Math.round(Number(v || 0) * 100);
+export const toPaise = (v: string | number | null | undefined) => Math.round(Number(v || 0) * 100);
 export const fromPaise = (p: number) => (p / 100).toFixed(2);
 
 export function useBootstrap() {
@@ -85,22 +79,12 @@ const lineKey = (variantId: string, addons: CartAddon[]) =>
     .sort()
     .join(",")}`;
 
-export function addLine(
-  cart: Cart,
-  p: PosProduct,
-  variantId: string,
-  addons: CartAddon[] = [],
-  quantity = 1,
-): Cart {
+export function addLine(cart: Cart, p: PosProduct, variantId: string, addons: CartAddon[] = [], quantity = 1): Cart {
   const v = p.variants.find((x) => x.id === variantId)!;
   const key = lineKey(variantId, addons);
   const existing = cart.lines.find((l) => l.key === key);
   const lines = existing
-    ? cart.lines.map((l) =>
-        l.key === key
-          ? { ...l, quantity: Math.min(999, l.quantity + quantity) }
-          : l,
-      )
+    ? cart.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(999, l.quantity + quantity) } : l))
     : [
         ...cart.lines,
         {
@@ -118,13 +102,8 @@ export function addLine(
 }
 
 /** Rebuild a cart from a held bill. Items whose product is no longer on the counter menu are dropped and reported. */
-export function cartFromSale(
-  sale: PosSale,
-  products: PosProduct[],
-): { cart: Cart; missing: string[] } {
-  const byVariant = new Map(
-    products.flatMap((p) => p.variants.map((v) => [v.id, { p, v }] as const)),
-  );
+export function cartFromSale(sale: PosSale, products: PosProduct[]): { cart: Cart; missing: string[] } {
+  const byVariant = new Map(products.flatMap((p) => p.variants.map((v) => [v.id, { p, v }] as const)));
   const missing: string[] = [];
   let cart: Cart = {
     ...emptyCart(),
@@ -181,8 +160,7 @@ export function usePersistentCart(userId: string | undefined) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
-      if (raw)
-        setCart({ ...emptyCart(), ...(JSON.parse(raw) as Partial<Cart>) });
+      if (raw) setCart({ ...emptyCart(), ...(JSON.parse(raw) as Partial<Cart>) });
     } catch {
       /* ignore a corrupt saved cart */
     }
@@ -198,8 +176,7 @@ export function usePersistentCart(userId: string | undefined) {
 export function printReceipt(text: string, width: 58 | 80) {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   const pre = doc.createElement("pre");

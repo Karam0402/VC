@@ -1,18 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Headers,
-  HttpCode,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Put,
-  Query,
-  Res,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 import { Prisma } from "@erp/database";
@@ -33,12 +19,7 @@ import {
 import { z } from "zod";
 import type { AuthContext } from "../auth/auth-context";
 import { AuditService } from "../common/audit.service";
-import {
-  CurrentUser,
-  Idempotent,
-  RequirePermissions,
-  UserTypes,
-} from "../common/decorators";
+import { CurrentUser, Idempotent, RequirePermissions, UserTypes } from "../common/decorators";
 import { AppException } from "../common/errors";
 import { pageMeta } from "../common/format";
 import { PrismaService } from "../common/prisma.service";
@@ -119,10 +100,7 @@ export class PosController {
           id: t.id,
           code: t.code,
           name: t.name,
-          paperWidthMm: ((t.printerConfig as { paperWidthMm?: number })
-            .paperWidthMm === 58
-            ? 58
-            : 80) as 58 | 80,
+          paperWidthMm: ((t.printerConfig as { paperWidthMm?: number }).paperWidthMm === 58 ? 58 : 80) as 58 | 80,
           openBy: t.sessions[0]?.openedBy.user.fullName ?? null,
         })),
         session: session
@@ -204,9 +182,7 @@ export class PosController {
           maxQuantity: a.maxQuantity,
         })),
       }));
-    const categories = [
-      ...new Map(items.map((i) => [i.category.id, i.category])).values(),
-    ].sort((a, b) => a.name.localeCompare(b.name));
+    const categories = [...new Map(items.map((i) => [i.category.id, i.category])).values()].sort((a, b) => a.name.localeCompare(b.name));
     return { data: { categories, products: items } };
   }
 
@@ -214,10 +190,7 @@ export class PosController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions()
   @ApiZodBody(setPosPinSchema)
-  async setPin(
-    @CurrentUser() auth: AuthContext,
-    @Body(new ZodPipe(setPosPinSchema)) body: z.infer<typeof setPosPinSchema>,
-  ) {
+  async setPin(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(setPosPinSchema)) body: z.infer<typeof setPosPinSchema>) {
     await this.pos.setPin(auth.userId, body.pin, body.currentPassword);
   }
 
@@ -232,12 +205,7 @@ export class PosController {
       where: {
         type: "CUSTOMER",
         deletedAt: null,
-        OR: [
-          ...(digits.length >= 3
-            ? [{ phone: { contains: digits.slice(-10) } }]
-            : []),
-          { fullName: { contains: term, mode: "insensitive" } },
-        ],
+        OR: [...(digits.length >= 3 ? [{ phone: { contains: digits.slice(-10) } }] : []), { fullName: { contains: term, mode: "insensitive" } }],
       },
       select: {
         id: true,
@@ -271,11 +239,7 @@ export class PosController {
       },
     });
     if (existing) {
-      if (existing.type !== "CUSTOMER")
-        throw AppException.conflict(
-          "PHONE_IN_USE",
-          "This phone number belongs to a staff account",
-        );
+      if (existing.type !== "CUSTOMER") throw AppException.conflict("PHONE_IN_USE", "This phone number belongs to a staff account");
       const { type: _t, ...c } = existing;
       return { data: c, meta: { existing: true } };
     }
@@ -307,11 +271,7 @@ export class PosController {
     @Body(new ZodPipe(openSessionSchema))
     body: z.infer<typeof openSessionSchema>,
   ) {
-    const s = await this.pos.openSession(
-      auth,
-      body.terminalId,
-      body.openingCash,
-    );
+    const s = await this.pos.openSession(auth, body.terminalId, body.openingCash);
     return {
       data: {
         id: s.id,
@@ -323,16 +283,9 @@ export class PosController {
   }
 
   @Get("sessions/:id/report")
-  async report(
-    @CurrentUser() auth: AuthContext,
-    @Param("id", ParseUUIDPipe) id: string,
-  ) {
+  async report(@CurrentUser() auth: AuthContext, @Param("id", ParseUUIDPipe) id: string) {
     const s = await this.pos.sessionFor(auth, id);
-    if (
-      s.openedBy.userId !== auth.userId &&
-      !auth.permissions.has(PERMISSIONS.REPORTS_VIEW) &&
-      !auth.permissions.has(PERMISSIONS.POS_CASH_MOVEMENT)
-    )
+    if (s.openedBy.userId !== auth.userId && !auth.permissions.has(PERMISSIONS.REPORTS_VIEW) && !auth.permissions.has(PERMISSIONS.POS_CASH_MOVEMENT))
       throw AppException.forbidden("You can only see your own shift");
     return { data: await this.pos.shiftReport(id) };
   }
@@ -346,13 +299,7 @@ export class PosController {
     @Body(new ZodPipe(cashMovementSchema))
     body: z.infer<typeof cashMovementSchema>,
   ) {
-    const m = await this.pos.cashMovement(
-      auth,
-      id,
-      body.type,
-      body.amount,
-      body.reason,
-    );
+    const m = await this.pos.cashMovement(auth, id, body.type, body.amount, body.reason);
     return { data: { id: m.id, type: m.type, amount: m.amount.toFixed(2) } };
   }
 
@@ -377,10 +324,7 @@ export class PosController {
   @Post("quote")
   @HttpCode(HttpStatus.OK)
   @ApiZodBody(posCartSchema)
-  async quote(
-    @CurrentUser() auth: AuthContext,
-    @Body(new ZodPipe(posCartSchema)) body: z.infer<typeof posCartSchema>,
-  ) {
+  async quote(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(posCartSchema)) body: z.infer<typeof posCartSchema>) {
     const branchId = await this.branchOf(auth);
     return {
       data: this.pos.presentQuote(await this.pos.compute(auth, branchId, body)),
@@ -391,11 +335,7 @@ export class PosController {
   @Post("sales")
   @Idempotent()
   @ApiZodBody(createWithResume)
-  async create(
-    @CurrentUser() auth: AuthContext,
-    @Headers("idempotency-key") key: string | undefined,
-    @Body(new ZodPipe(createWithResume)) body: z.infer<typeof createWithResume>,
-  ) {
+  async create(@CurrentUser() auth: AuthContext, @Headers("idempotency-key") key: string | undefined, @Body(new ZodPipe(createWithResume)) body: z.infer<typeof createWithResume>) {
     if (!key || !/^[\w-]{8,64}$/.test(key))
       throw AppException.validation([
         {
@@ -418,9 +358,7 @@ export class PosController {
     const where: Prisma.PosSaleWhereInput = {
       branchId,
       ...(q.sessionId ? { sessionId: q.sessionId } : {}),
-      ...(q.status
-        ? { status: q.status }
-        : { NOT: { status: "CANCELLED", billNumber: null } }),
+      ...(q.status ? { status: q.status } : { NOT: { status: "CANCELLED", billNumber: null } }),
       ...(q.date
         ? {
             createdAt: {
@@ -431,11 +369,7 @@ export class PosController {
         : {}),
       ...(q.q
         ? {
-            OR: [
-              { billNumber: { contains: q.q, mode: "insensitive" } },
-              { customerPhone: { contains: q.q.replace(/\D/g, "") || q.q } },
-              { customerName: { contains: q.q, mode: "insensitive" } },
-            ],
+            OR: [{ billNumber: { contains: q.q, mode: "insensitive" } }, { customerPhone: { contains: q.q.replace(/\D/g, "") || q.q } }, { customerName: { contains: q.q, mode: "insensitive" } }],
           }
         : {}),
     };
@@ -467,10 +401,7 @@ export class PosController {
 
   @Delete("sales/:id")
   @HttpCode(HttpStatus.NO_CONTENT)
-  async discard(
-    @CurrentUser() auth: AuthContext,
-    @Param("id", ParseUUIDPipe) id: string,
-  ) {
+  async discard(@CurrentUser() auth: AuthContext, @Param("id", ParseUUIDPipe) id: string) {
     await this.pos.discardHeld(auth, id);
   }
 
@@ -484,19 +415,13 @@ export class PosController {
     body: z.infer<typeof cancelPosSaleSchema>,
   ) {
     return {
-      data: presentSale(
-        await this.pos.cancelSale(auth, id, body.reason, body.approverPin),
-      ),
+      data: presentSale(await this.pos.cancelSale(auth, id, body.reason, body.approverPin)),
     };
   }
 
   @Post("sales/:id/refunds")
   @ApiZodBody(posRefundSchema)
-  async refund(
-    @CurrentUser() auth: AuthContext,
-    @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(posRefundSchema)) body: z.infer<typeof posRefundSchema>,
-  ) {
+  async refund(@CurrentUser() auth: AuthContext, @Param("id", ParseUUIDPipe) id: string, @Body(new ZodPipe(posRefundSchema)) body: z.infer<typeof posRefundSchema>) {
     const r = await this.pos.refundItems(auth, id, body);
     return {
       data: {
@@ -513,35 +438,19 @@ export class PosController {
 
   /** Receipt as text lines (for the browser print view) or raw ESC/POS bytes (`format=escpos`) for a printer bridge. */
   @Get("sales/:id/receipt")
-  async receipt(
-    @Param("id", ParseUUIDPipe) id: string,
-    @Query(new ZodPipe(receiptQuery)) q: z.infer<typeof receiptQuery>,
-    @Query("reprint") reprint: string | undefined,
-    @Res() res: Response,
-  ) {
+  async receipt(@Param("id", ParseUUIDPipe) id: string, @Query(new ZodPipe(receiptQuery)) q: z.infer<typeof receiptQuery>, @Query("reprint") reprint: string | undefined, @Res() res: Response) {
     const sale = await this.prisma.posSale.findUnique({
       where: { id },
       include: { ...saleInclude, branch: true },
     });
     if (!sale) throw AppException.notFound("Bill");
-    if (!sale.billNumber)
-      throw AppException.conflict(
-        "NOT_BILLED",
-        "Held bills have no receipt yet",
-      );
+    if (!sale.billNumber) throw AppException.conflict("NOT_BILLED", "Held bills have no receipt yet");
     const settings = await this.prisma.businessSettings.findFirst();
     const term = await this.prisma.posTerminal.findFirst({
       where: { sessions: { some: { id: sale.sessionId } } },
       select: { printerConfig: true },
     });
-    const width = (
-      q.width
-        ? Number(q.width)
-        : (term?.printerConfig as { paperWidthMm?: number } | null)
-              ?.paperWidthMm === 58
-          ? 58
-          : 80
-    ) as 58 | 80;
+    const width = (q.width ? Number(q.width) : (term?.printerConfig as { paperWidthMm?: number } | null)?.paperWidthMm === 58 ? 58 : 80) as 58 | 80;
     const lines = receiptLines(
       sale,
       {
@@ -550,24 +459,18 @@ export class PosController {
         gstin: sale.branch.gstin ?? settings?.gstin ?? null,
         fssai: settings?.fssaiLicenseNo ?? null,
         branch: sale.branch,
-        footer:
-          (settings?.invoiceConfig as { footerNote?: string } | null)
-            ?.footerNote ?? null,
+        footer: (settings?.invoiceConfig as { footerNote?: string } | null)?.footerNote ?? null,
         reprint: reprint === "1",
       },
       width,
     );
     if (q.format === "escpos") {
       res.setHeader("Content-Type", "application/octet-stream");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="${sale.billNumber.replace(/\//g, "-")}.bin"`,
-      );
+      res.setHeader("Content-Disposition", `attachment; filename="${sale.billNumber.replace(/\//g, "-")}.bin"`);
       res.end(
         Buffer.from(
           receiptEscPos(lines, {
-            openDrawer:
-              reprint !== "1" && sale.payments.some((p) => p.method === "CASH"),
+            openDrawer: reprint !== "1" && sale.payments.some((p) => p.method === "CASH"),
           }),
         ),
       );
@@ -594,11 +497,7 @@ export class PosController {
     const sessions = await this.prisma.posSession.findMany({
       where: {
         branchId,
-        OR: [
-          { openedAt: { gte: from, lt: to } },
-          { closedAt: { gte: from, lt: to } },
-          { status: "OPEN" },
-        ],
+        OR: [{ openedAt: { gte: from, lt: to } }, { closedAt: { gte: from, lt: to } }, { status: "OPEN" }],
       },
       orderBy: { openedAt: "asc" },
       include: {

@@ -3,9 +3,7 @@ import type { Coupon, Prisma } from "@erp/database";
 import { rupeesToPaise, type PricingCoupon } from "@erp/shared-types";
 import { PrismaService } from "../common/prisma.service";
 
-export type CouponCheck =
-  | { ok: true; coupon: Coupon; rule: PricingCoupon }
-  | { ok: false; message: string };
+export type CouponCheck = { ok: true; coupon: Coupon; rule: PricingCoupon } | { ok: false; message: string };
 
 @Injectable()
 export class CouponService {
@@ -46,11 +44,8 @@ export class CouponService {
       return { ok: false, message: "This coupon has been fully used" };
     if (userId) {
       if (coupon.usageLimitPerUser !== null) {
-        const used = await client.couponUsage.count({
-          where: { couponId: coupon.id, userId },
-        });
-        if (used >= coupon.usageLimitPerUser)
-          return { ok: false, message: "You've already used this coupon" };
+        const used = await client.couponUsage.count({ where: { couponId: coupon.id, userId } });
+        if (used >= coupon.usageLimitPerUser) return { ok: false, message: "You've already used this coupon" };
       }
       if (coupon.firstOrderOnly) {
         const orders =
@@ -76,13 +71,8 @@ export class CouponService {
       productIds: coupon.products.map((x) => x.productId),
       categoryIds: coupon.categories.map((x) => x.categoryId),
       discountType: coupon.discountType,
-      discountValue:
-        coupon.discountType === "FIXED"
-          ? rupeesToPaise(coupon.discountValue.toFixed(2))
-          : Number(coupon.discountValue),
-      maxDiscount: coupon.maxDiscount
-        ? rupeesToPaise(coupon.maxDiscount.toFixed(2))
-        : null,
+      discountValue: coupon.discountType === "FIXED" ? rupeesToPaise(coupon.discountValue.toFixed(2)) : Number(coupon.discountValue),
+      maxDiscount: coupon.maxDiscount ? rupeesToPaise(coupon.maxDiscount.toFixed(2)) : null,
       minOrderValue: rupeesToPaise(coupon.minOrderValue.toFixed(2)),
     };
     return { ok: true, coupon, rule };

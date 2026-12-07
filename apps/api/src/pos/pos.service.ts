@@ -1,12 +1,6 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma, type PaymentMethod, type PosSale } from "@erp/database";
-import {
-  paiseToRupees,
-  pointsEarned,
-  rupeesToPaise,
-  type PermissionCode,
-  type PricingResult,
-} from "@erp/shared-types";
+import { paiseToRupees, pointsEarned, rupeesToPaise, type PermissionCode, type PricingResult } from "@erp/shared-types";
 import type { CreatePosSaleInput, PosCartInput } from "@erp/validation";
 import type { AuthContext } from "../auth/auth-context";
 import { AuthStateService } from "../auth/auth-state.service";
@@ -20,8 +14,7 @@ import { CouponService } from "../commerce/coupon.service";
 import { PricingService, type ResolvedLine } from "../commerce/pricing.service";
 
 const D = (paise: number) => new Prisma.Decimal(paiseToRupees(paise));
-const P = (d: Prisma.Decimal | null | undefined) =>
-  d ? rupeesToPaise(d.toFixed(2)) : 0;
+const P = (d: Prisma.Decimal | null | undefined) => (d ? rupeesToPaise(d.toFixed(2)) : 0);
 
 export const saleInclude = {
   items: { orderBy: { createdAt: "asc" } },
@@ -109,16 +102,14 @@ export class PosService {
       where: { userId },
     });
     if (existing) {
-      if (!existing.isActive)
-        throw AppException.forbidden("Your staff profile is inactive");
+      if (!existing.isActive) throw AppException.forbidden("Your staff profile is inactive");
       return existing;
     }
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: { type: true, fullName: true },
     });
-    if (user.type === "CUSTOMER")
-      throw AppException.forbidden("Only staff can use the counter");
+    if (user.type === "CUSTOMER") throw AppException.forbidden("Only staff can use the counter");
     for (let i = 0; i < 5; i++) {
       const code = `EMP${Math.floor(100000 + Math.random() * 900000)}`;
       try {
@@ -133,10 +124,7 @@ export class PosService {
         await this.authState.invalidateUser(userId);
         return created;
       } catch (e) {
-        if (
-          e instanceof Prisma.PrismaClientKnownRequestError &&
-          e.code === "P2002"
-        ) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
           const again = await this.prisma.staffProfile.findUnique({
             where: { userId },
           });
@@ -158,20 +146,8 @@ export class PosService {
         staffProfile: { select: { branchId: true } },
       },
     });
-    if (!(await this.passwords.verify(user.passwordHash, currentPassword)))
-      throw new AppException(
-        "INVALID_PASSWORD",
-        "Your current password is not correct",
-      );
-    if (
-      /^(\d)\1+$/.test(pin) ||
-      "0123456789".includes(pin) ||
-      "9876543210".includes(pin)
-    )
-      throw new AppException(
-        "WEAK_PIN",
-        "Choose a PIN that isn't a repeated digit or a simple sequence",
-      );
+    if (!(await this.passwords.verify(user.passwordHash, currentPassword))) throw new AppException("INVALID_PASSWORD", "Your current password is not correct");
+    if (/^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin)) throw new AppException("WEAK_PIN", "Choose a PIN that isn't a repeated digit or a simple sequence");
     const branchId =
       user.staffProfile?.branchId ??
       (
@@ -197,26 +173,12 @@ export class PosService {
    * The person acting has the permission, or a manager standing next to them types their PIN.
    * Returns the user id of whoever authorised it. Five wrong PINs lock approvals for this cashier for 15 minutes.
    */
-  async authorise(
-    auth: AuthContext,
-    permission: PermissionCode,
-    branchId: string,
-    pin: string | undefined,
-  ): Promise<string> {
+  async authorise(auth: AuthContext, permission: PermissionCode, branchId: string, pin: string | undefined): Promise<string> {
     if (auth.permissions.has(permission)) return auth.userId;
-    if (!pin)
-      throw new AppException(
-        "APPROVAL_REQUIRED",
-        "A manager needs to approve this. Ask them to enter their PIN.",
-        HttpStatus.FORBIDDEN,
-      );
+    if (!pin) throw new AppException("APPROVAL_REQUIRED", "A manager needs to approve this. Ask them to enter their PIN.", HttpStatus.FORBIDDEN);
     const lockKey = `pos:pin-fail:${auth.userId}`;
     const fails = Number((await this.redis.get(lockKey)) ?? 0);
-    if (fails >= 5)
-      throw AppException.tooManyRequests(
-        "Too many wrong PINs. Try again in 15 minutes.",
-        900,
-      );
+    if (fails >= 5) throw AppException.tooManyRequests("Too many wrong PINs. Try again in 15 minutes.", 900);
 
     const managers = await this.prisma.staffProfile.findMany({
       where: {
@@ -246,11 +208,7 @@ export class PosService {
       }
     }
     await this.redis.hit(lockKey, 900);
-    throw new AppException(
-      "WRONG_PIN",
-      "That PIN isn't a manager's PIN",
-      HttpStatus.FORBIDDEN,
-    );
+    throw new AppException("WRONG_PIN", "That PIN isn't a manager's PIN", HttpStatus.FORBIDDEN);
   }
 
   // --------------------------------------------------------------- sessions
@@ -266,21 +224,12 @@ export class PosService {
     });
   }
 
-  async openSession(
-    auth: AuthContext,
-    terminalId: string,
-    openingCash: string,
-  ) {
+  async openSession(auth: AuthContext, terminalId: string, openingCash: string) {
     const terminal = await this.prisma.posTerminal.findUnique({
       where: { id: terminalId },
     });
     if (!terminal || !terminal.isActive) throw AppException.notFound("Till");
-    if (
-      auth.branchId &&
-      auth.branchId !== terminal.branchId &&
-      !auth.roles.includes("OWNER")
-    )
-      throw AppException.forbidden("This till belongs to another branch");
+    if (auth.branchId && auth.branchId !== terminal.branchId && !auth.roles.includes("OWNER")) throw AppException.forbidden("This till belongs to another branch");
     const profile = await this.staffProfile(auth.userId, terminal.branchId);
     try {
       const session = await this.prisma.$transaction(async (tx) => {
@@ -312,27 +261,15 @@ export class PosService {
       });
       return session;
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === "P2002"
-      ) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
         const mine = await this.currentSession(auth.userId);
-        throw AppException.conflict(
-          "SESSION_OPEN",
-          mine
-            ? `You already have a shift open on ${mine.terminal.name}`
-            : `${terminal.name} already has a shift open. Close it first.`,
-        );
+        throw AppException.conflict("SESSION_OPEN", mine ? `You already have a shift open on ${mine.terminal.name}` : `${terminal.name} already has a shift open. Close it first.`);
       }
       throw e;
     }
   }
 
-  async sessionFor(
-    auth: AuthContext,
-    sessionId: string,
-    opts: { mustBeOpen?: boolean; mustBeMine?: boolean } = {},
-  ) {
+  async sessionFor(auth: AuthContext, sessionId: string, opts: { mustBeOpen?: boolean; mustBeMine?: boolean } = {}) {
     const session = await this.prisma.posSession.findUnique({
       where: { id: sessionId },
       include: {
@@ -343,37 +280,17 @@ export class PosService {
       },
     });
     if (!session) throw AppException.notFound("Shift");
-    if (opts.mustBeOpen && session.status !== "OPEN")
-      throw AppException.conflict(
-        "SESSION_CLOSED",
-        "This shift is closed. Open a new shift to keep billing.",
-      );
-    if (opts.mustBeMine && session.openedBy.userId !== auth.userId)
-      throw AppException.forbidden(
-        `This shift belongs to ${session.openedBy.user.fullName ?? "another cashier"}`,
-      );
+    if (opts.mustBeOpen && session.status !== "OPEN") throw AppException.conflict("SESSION_CLOSED", "This shift is closed. Open a new shift to keep billing.");
+    if (opts.mustBeMine && session.openedBy.userId !== auth.userId) throw AppException.forbidden(`This shift belongs to ${session.openedBy.user.fullName ?? "another cashier"}`);
     return session;
   }
 
-  async cashMovement(
-    auth: AuthContext,
-    sessionId: string,
-    type: "PAY_IN" | "PAY_OUT",
-    amount: string,
-    reason: string,
-  ) {
+  async cashMovement(auth: AuthContext, sessionId: string, type: "PAY_IN" | "PAY_OUT", amount: string, reason: string) {
     await this.sessionFor(auth, sessionId, { mustBeOpen: true });
-    const signed =
-      type === "PAY_OUT"
-        ? new Prisma.Decimal(amount).negated()
-        : new Prisma.Decimal(amount);
+    const signed = type === "PAY_OUT" ? new Prisma.Decimal(amount).negated() : new Prisma.Decimal(amount);
     if (type === "PAY_OUT") {
       const cash = await this.expectedCash(this.prisma, sessionId);
-      if (cash.lessThan(amount))
-        throw new AppException(
-          "NOT_ENOUGH_CASH",
-          `Only ₹${cash.toFixed(2)} should be in the drawer`,
-        );
+      if (cash.lessThan(amount)) throw new AppException("NOT_ENOUGH_CASH", `Only ₹${cash.toFixed(2)} should be in the drawer`);
     }
     const m = await this.prisma.cashMovement.create({
       data: {
@@ -394,10 +311,7 @@ export class PosService {
     return m;
   }
 
-  private async expectedCash(
-    client: Prisma.TransactionClient | PrismaService,
-    sessionId: string,
-  ) {
+  private async expectedCash(client: Prisma.TransactionClient | PrismaService, sessionId: string) {
     const agg = await client.cashMovement.aggregate({
       where: { sessionId, type: { not: "CLOSING_COUNT" } },
       _sum: { amount: true },
@@ -405,30 +319,15 @@ export class PosService {
     return agg._sum.amount ?? new Prisma.Decimal(0);
   }
 
-  async closeSession(
-    auth: AuthContext,
-    sessionId: string,
-    countedCash: string,
-    notes: string | undefined,
-  ) {
+  async closeSession(auth: AuthContext, sessionId: string, countedCash: string, notes: string | undefined) {
     const session = await this.sessionFor(auth, sessionId, {
       mustBeOpen: true,
     });
-    if (
-      session.openedBy.userId !== auth.userId &&
-      !auth.permissions.has("pos.cash_movement")
-    )
-      throw AppException.forbidden(
-        "Only the cashier on this shift or a manager can close it",
-      );
+    if (session.openedBy.userId !== auth.userId && !auth.permissions.has("pos.cash_movement")) throw AppException.forbidden("Only the cashier on this shift or a manager can close it");
     const held = await this.prisma.posSale.count({
       where: { sessionId, status: "HELD" },
     });
-    if (held)
-      throw AppException.conflict(
-        "HELD_BILLS",
-        `Finish or discard ${held} held bill${held === 1 ? "" : "s"} before closing the shift`,
-      );
+    if (held) throw AppException.conflict("HELD_BILLS", `Finish or discard ${held} held bill${held === 1 ? "" : "s"} before closing the shift`);
     const closer = await this.staffProfile(auth.userId, session.branchId);
     await this.prisma.$transaction(async (tx) => {
       const expected = await this.expectedCash(tx, sessionId);
@@ -445,11 +344,7 @@ export class PosService {
           notes: notes ?? null,
         },
       });
-      if (n.count !== 1)
-        throw AppException.conflict(
-          "SESSION_CLOSED",
-          "This shift was closed a moment ago",
-        );
+      if (n.count !== 1) throw AppException.conflict("SESSION_CLOSED", "This shift was closed a moment ago");
       await tx.cashMovement.create({
         data: {
           sessionId,
@@ -481,12 +376,7 @@ export class PosService {
 
   // ---------------------------------------------------------------- pricing
 
-  async compute(
-    auth: AuthContext,
-    branchId: string,
-    cart: PosCartInput,
-    now = new Date(),
-  ): Promise<PosComputation> {
+  async compute(auth: AuthContext, branchId: string, cart: PosCartInput, now = new Date()): Promise<PosComputation> {
     const raw = cart.items.map((l, i) => ({
       id: `L${i}`,
       productVariantId: l.variantId,
@@ -495,12 +385,7 @@ export class PosService {
       cake: null,
       notes: l.notes ?? null,
     }));
-    const { lines, issues } = await this.pricing.resolve(
-      raw,
-      branchId,
-      now,
-      "POS",
-    );
+    const { lines, issues } = await this.pricing.resolve(raw, branchId, now, "POS");
     if (issues.length)
       throw new AppException(
         "ITEM_UNAVAILABLE",
@@ -526,11 +411,7 @@ export class PosService {
         },
       });
       if (!u) throw AppException.notFound("Customer");
-      if (u.status !== "ACTIVE")
-        throw new AppException(
-          "CUSTOMER_BLOCKED",
-          "This customer's account is blocked",
-        );
+      if (u.status !== "ACTIVE") throw new AppException("CUSTOMER_BLOCKED", "This customer's account is blocked");
       customer = {
         id: u.id,
         fullName: u.fullName,
@@ -541,28 +422,13 @@ export class PosService {
     let coupon: PosComputation["coupon"] = null;
     let rule = null;
     if (cart.couponCode) {
-      const check = await this.coupons.check(
-        cart.couponCode,
-        customer?.id ?? null,
-        now,
-        this.prisma,
-        "POS",
-      );
+      const check = await this.coupons.check(cart.couponCode, customer?.id ?? null, now, this.prisma, "POS");
       if (!check.ok) throw new AppException("COUPON_INVALID", check.message);
       coupon = { id: check.coupon.id, code: check.coupon.code };
       rule = check.rule;
     }
-    if (cart.loyaltyPoints > 0 && !customer)
-      throw new AppException(
-        "CUSTOMER_REQUIRED",
-        "Add the customer to use their points",
-      );
-    if (cart.manualDiscount && !auth.permissions.has("pos.discount"))
-      throw new AppException(
-        "APPROVAL_REQUIRED",
-        "You can't give discounts. Ask a manager.",
-        HttpStatus.FORBIDDEN,
-      );
+    if (cart.loyaltyPoints > 0 && !customer) throw new AppException("CUSTOMER_REQUIRED", "Add the customer to use their points");
+    if (cart.manualDiscount && !auth.permissions.has("pos.discount")) throw new AppException("APPROVAL_REQUIRED", "You can't give discounts. Ask a manager.", HttpStatus.FORBIDDEN);
 
     const base = {
       pricesIncludeTax: settings?.pricesIncludeTax ?? true,
@@ -572,32 +438,24 @@ export class PosService {
         customer && cart.loyaltyPoints > 0
           ? {
               points: cart.loyaltyPoints,
-              pointValue: rupeesToPaise(
-                settings?.loyaltyPointValue.toFixed(2) ?? "0",
-              ),
+              pointValue: rupeesToPaise(settings?.loyaltyPointValue.toFixed(2) ?? "0"),
               balance: customer.loyaltyBalance,
             }
           : null,
     };
     let manual = 0;
     if (cart.manualDiscount) {
-      if (cart.manualDiscount.type === "AMOUNT")
-        manual = rupeesToPaise(cart.manualDiscount.value);
+      if (cart.manualDiscount.type === "AMOUNT") manual = rupeesToPaise(cart.manualDiscount.value);
       else {
         const first = this.pricing.price(lines, { ...base, loyalty: null });
-        manual = Math.round(
-          ((first.subtotal - first.couponDiscount) *
-            Number(cart.manualDiscount.value)) /
-            100,
-        );
+        manual = Math.round(((first.subtotal - first.couponDiscount) * Number(cart.manualDiscount.value)) / 100);
       }
     }
     const priced = this.pricing.price(lines, {
       ...base,
       manualDiscount: manual,
     });
-    if (rule && priced.couponMessage)
-      throw new AppException("COUPON_NOT_APPLICABLE", priced.couponMessage);
+    if (rule && priced.couponMessage) throw new AppException("COUPON_NOT_APPLICABLE", priced.couponMessage);
     return {
       branchId,
       lines,
@@ -627,9 +485,7 @@ export class PosService {
             unitPrice: r(a.unitPrice),
           })),
           taxRate: l.taxRatePercent,
-          discount: r(
-            pl.couponDiscount + pl.manualDiscount + pl.loyaltyDiscount,
-          ),
+          discount: r(pl.couponDiscount + pl.manualDiscount + pl.loyaltyDiscount),
           lineTotal: r(pl.lineTotal),
         };
       }),
@@ -658,11 +514,7 @@ export class PosService {
   // ------------------------------------------------------------------ sales
 
   /** Hold (park) a bill or complete it with payment. Also resumes a held bill when `resumeHeldId` is given. */
-  async createSale(
-    auth: AuthContext,
-    input: CreatePosSaleInput & { resumeHeldId?: string },
-    idempotencyKey: string,
-  ) {
+  async createSale(auth: AuthContext, input: CreatePosSaleInput & { resumeHeldId?: string }, idempotencyKey: string) {
     const replay = await this.prisma.posSale.findUnique({
       where: { idempotencyKey },
       include: saleInclude,
@@ -679,13 +531,8 @@ export class PosService {
       held = await this.prisma.posSale.findUnique({
         where: { id: input.resumeHeldId },
       });
-      if (!held || held.branchId !== session.branchId)
-        throw AppException.notFound("Held bill");
-      if (held.status !== "HELD")
-        throw AppException.conflict(
-          "NOT_HELD",
-          "This bill isn't on hold any more",
-        );
+      if (!held || held.branchId !== session.branchId) throw AppException.notFound("Held bill");
+      if (held.status !== "HELD") throw AppException.conflict("NOT_HELD", "This bill isn't on hold any more");
     }
 
     const c = await this.compute(auth, session.branchId, input);
@@ -722,9 +569,7 @@ export class PosService {
         unitPrice: D(l.unitPrice + l.addonsTotal),
         addons: l.addons as unknown as Prisma.InputJsonValue,
         lineSubtotal: D(pl.lineSubtotal),
-        discountAmount: D(
-          pl.couponDiscount + pl.manualDiscount + pl.loyaltyDiscount,
-        ),
+        discountAmount: D(pl.couponDiscount + pl.manualDiscount + pl.loyaltyDiscount),
         taxRate: new Prisma.Decimal(l.taxRatePercent),
         taxableAmount: D(pl.taxable),
         cgstAmount: D(pl.cgst),
@@ -737,11 +582,7 @@ export class PosService {
 
     // ---- hold
     if (input.hold) {
-      if (input.payments.length)
-        throw new AppException(
-          "HOLD_WITH_PAYMENT",
-          "A held bill can't take payment. Complete it instead.",
-        );
+      if (input.payments.length) throw new AppException("HOLD_WITH_PAYMENT", "A held bill can't take payment. Complete it instead.");
       const sale = await this.prisma.$transaction(async (tx) => {
         if (held) {
           const n = await tx.posSale.updateMany({
@@ -753,11 +594,7 @@ export class PosService {
               cashierId: cashier.id,
             },
           });
-          if (n.count !== 1)
-            throw AppException.conflict(
-              "NOT_HELD",
-              "This bill isn't on hold any more",
-            );
+          if (n.count !== 1) throw AppException.conflict("NOT_HELD", "This bill isn't on hold any more");
           await tx.posSaleItem.deleteMany({ where: { posSaleId: held.id } });
           await tx.posSaleItem.createMany({
             data: items.map((it) => ({ ...it, posSaleId: held!.id })),
@@ -790,29 +627,13 @@ export class PosService {
       ...t,
       paise: rupeesToPaise(t.amount),
     }));
-    const cashIn = tenders
-      .filter((t) => t.method === "CASH")
-      .reduce((s, t) => s + t.paise, 0);
-    const otherIn = tenders
-      .filter((t) => t.method !== "CASH")
-      .reduce((s, t) => s + t.paise, 0);
+    const cashIn = tenders.filter((t) => t.method === "CASH").reduce((s, t) => s + t.paise, 0);
+    const otherIn = tenders.filter((t) => t.method !== "CASH").reduce((s, t) => s + t.paise, 0);
     const tendered = cashIn + otherIn;
-    if (tendered < total)
-      throw new AppException(
-        "PAYMENT_SHORT",
-        `₹${paiseToRupees(total - tendered)} still to pay`,
-      );
-    if (otherIn > total)
-      throw new AppException(
-        "PAYMENT_OVER",
-        "Card and UPI payments can't be more than the bill. Give change only for cash.",
-      );
+    if (tendered < total) throw new AppException("PAYMENT_SHORT", `₹${paiseToRupees(total - tendered)} still to pay`);
+    if (otherIn > total) throw new AppException("PAYMENT_OVER", "Card and UPI payments can't be more than the bill. Give change only for cash.");
     const change = tendered - total;
-    if (change > cashIn)
-      throw new AppException(
-        "PAYMENT_OVER",
-        "Change can only be given from cash",
-      );
+    if (change > cashIn) throw new AppException("PAYMENT_OVER", "Change can only be given from cash");
 
     const saleId = await this.prisma.$transaction(async (tx) => {
       const billNumber = await this.docs.next(tx, session.branchId, "POS_BILL");
@@ -836,11 +657,7 @@ export class PosService {
           where: { id: held.id, status: "HELD" },
           data: { ...data, idempotencyKey },
         });
-        if (n.count !== 1)
-          throw AppException.conflict(
-            "NOT_HELD",
-            "This bill isn't on hold any more",
-          );
+        if (n.count !== 1) throw AppException.conflict("NOT_HELD", "This bill isn't on hold any more");
         await tx.posSaleItem.deleteMany({ where: { posSaleId: held.id } });
         await tx.posSaleItem.createMany({
           data: items.map((it) => ({ ...it, posSaleId: held!.id })),
@@ -900,13 +717,8 @@ export class PosService {
       });
 
       if (c.coupon) {
-        const n =
-          await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id}::uuid AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
-        if (n !== 1)
-          throw new AppException(
-            "COUPON_EXHAUSTED",
-            "This coupon has just been fully used",
-          );
+        const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id}::uuid AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
+        if (n !== 1) throw new AppException("COUPON_EXHAUSTED", "This coupon has just been fully used");
         await tx.couponUsage.create({
           data: {
             couponId: c.coupon.id,
@@ -919,11 +731,7 @@ export class PosService {
       if (c.customer && p.loyaltyPointsRedeemed > 0) {
         const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`
           UPDATE users SET loyalty_balance = loyalty_balance - ${p.loyaltyPointsRedeemed} WHERE id = ${c.customer.id}::uuid AND loyalty_balance >= ${p.loyaltyPointsRedeemed} RETURNING loyalty_balance`;
-        if (!rows[0])
-          throw new AppException(
-            "LOYALTY_BALANCE",
-            "The customer no longer has enough points",
-          );
+        if (!rows[0]) throw new AppException("LOYALTY_BALANCE", "The customer no longer has enough points");
         await tx.loyaltyTransaction.create({
           data: {
             userId: c.customer.id,
@@ -937,9 +745,7 @@ export class PosService {
         });
       }
       if (c.customer && earned > 0) {
-        const rows = await tx.$queryRaw<
-          { loyalty_balance: number }[]
-        >`UPDATE users SET loyalty_balance = loyalty_balance + ${earned} WHERE id = ${c.customer.id}::uuid RETURNING loyalty_balance`;
+        const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`UPDATE users SET loyalty_balance = loyalty_balance + ${earned} WHERE id = ${c.customer.id}::uuid RETURNING loyalty_balance`;
         await tx.loyaltyTransaction.create({
           data: {
             userId: c.customer.id,
@@ -992,11 +798,7 @@ export class PosService {
         cancelReason: "Held bill discarded",
       },
     });
-    if (n.count !== 1)
-      throw AppException.conflict(
-        "NOT_HELD",
-        "This bill isn't on hold any more",
-      );
+    if (n.count !== 1) throw AppException.conflict("NOT_HELD", "This bill isn't on hold any more");
     await this.audit.log({
       actorId: auth.userId,
       action: "pos.held_discard",
@@ -1006,40 +808,16 @@ export class PosService {
   }
 
   /** Void a completed bill during the same shift: all money back, points and coupon undone. */
-  async cancelSale(
-    auth: AuthContext,
-    saleId: string,
-    reason: string,
-    approverPin: string | undefined,
-  ) {
+  async cancelSale(auth: AuthContext, saleId: string, reason: string, approverPin: string | undefined) {
     const sale = await this.prisma.posSale.findUnique({
       where: { id: saleId },
       include: { payments: true, session: true },
     });
     if (!sale) throw AppException.notFound("Bill");
-    if (sale.status !== "COMPLETED")
-      throw AppException.conflict(
-        "NOT_CANCELLABLE",
-        sale.status === "HELD"
-          ? "Discard a held bill instead"
-          : "This bill is already cancelled or refunded",
-      );
-    if (sale.session.status !== "OPEN")
-      throw AppException.conflict(
-        "SHIFT_CLOSED",
-        "That shift is closed. Use a return (refund) instead.",
-      );
-    if (P(sale.amountRefunded) > 0)
-      throw AppException.conflict(
-        "PARTLY_REFUNDED",
-        "Part of this bill was refunded. Return the remaining items instead.",
-      );
-    const approverId = await this.authorise(
-      auth,
-      "pos.cancel_bill",
-      sale.branchId,
-      approverPin,
-    );
+    if (sale.status !== "COMPLETED") throw AppException.conflict("NOT_CANCELLABLE", sale.status === "HELD" ? "Discard a held bill instead" : "This bill is already cancelled or refunded");
+    if (sale.session.status !== "OPEN") throw AppException.conflict("SHIFT_CLOSED", "That shift is closed. Use a return (refund) instead.");
+    if (P(sale.amountRefunded) > 0) throw AppException.conflict("PARTLY_REFUNDED", "Part of this bill was refunded. Return the remaining items instead.");
+    const approverId = await this.authorise(auth, "pos.cancel_bill", sale.branchId, approverPin);
 
     await this.prisma.$transaction(async (tx) => {
       const n = await tx.posSale.updateMany({
@@ -1051,17 +829,8 @@ export class PosService {
           cancelAuthorizedById: approverId,
         },
       });
-      if (n.count !== 1)
-        throw AppException.conflict(
-          "NOT_CANCELLABLE",
-          "This bill changed a moment ago",
-        );
-      const cashNet =
-        P(sale.amountTendered) -
-        P(sale.changeReturned) -
-        sale.payments
-          .filter((x) => x.method !== "CASH")
-          .reduce((s, x) => s + P(x.amount), 0);
+      if (n.count !== 1) throw AppException.conflict("NOT_CANCELLABLE", "This bill changed a moment ago");
+      const cashNet = P(sale.amountTendered) - P(sale.changeReturned) - sale.payments.filter((x) => x.method !== "CASH").reduce((s, x) => s + P(x.amount), 0);
       if (cashNet > 0)
         await tx.cashMovement.create({
           data: {
@@ -1112,11 +881,7 @@ export class PosService {
   }
 
   /** Points earned are taken back in proportion; points the customer used are given back in proportion; a full undo releases the coupon. */
-  private async undoLoyaltyAndCoupon(
-    tx: Prisma.TransactionClient,
-    sale: PosSale,
-    share: number,
-  ) {
+  private async undoLoyaltyAndCoupon(tx: Prisma.TransactionClient, sale: PosSale, share: number) {
     if (sale.customerId) {
       const earnedBack = Math.floor(sale.loyaltyPointsEarned * share);
       const redeem = await tx.loyaltyTransaction.findFirst({
@@ -1141,10 +906,7 @@ export class PosService {
             balanceAfter: rows[0]!.loyalty_balance,
             referenceType: "POS_SALE",
             referenceId: sale.id,
-            note:
-              share >= 1
-                ? `Bill ${sale.billNumber} cancelled`
-                : `Items returned from bill ${sale.billNumber}`,
+            note: share >= 1 ? `Bill ${sale.billNumber} cancelled` : `Items returned from bill ${sale.billNumber}`,
           },
         });
       }
@@ -1171,19 +933,8 @@ export class PosService {
       include: { items: true, refunds: true, payments: true },
     });
     if (!sale) throw AppException.notFound("Bill");
-    if (sale.status !== "COMPLETED")
-      throw AppException.conflict(
-        "NOT_REFUNDABLE",
-        sale.status === "REFUNDED"
-          ? "Everything on this bill has been refunded"
-          : "Only completed bills can be refunded",
-      );
-    const approverId = await this.authorise(
-      auth,
-      "pos.refund",
-      sale.branchId,
-      body.approverPin,
-    );
+    if (sale.status !== "COMPLETED") throw AppException.conflict("NOT_REFUNDABLE", sale.status === "REFUNDED" ? "Everything on this bill has been refunded" : "Only completed bills can be refunded");
+    const approverId = await this.authorise(auth, "pos.refund", sale.branchId, body.approverPin);
 
     const returned = new Map<string, number>();
     for (const r of sale.refunds)
@@ -1191,10 +942,7 @@ export class PosService {
         posSaleItemId: string;
         quantity: number;
       }>)
-        returned.set(
-          it.posSaleItemId,
-          (returned.get(it.posSaleItemId) ?? 0) + it.quantity,
-        );
+        returned.set(it.posSaleItemId, (returned.get(it.posSaleItemId) ?? 0) + it.quantity);
     const lines: Array<{
       posSaleItemId: string;
       quantity: number;
@@ -1206,21 +954,11 @@ export class PosService {
     }> = [];
     for (const req of body.items) {
       const item = sale.items.find((i) => i.id === req.itemId);
-      if (!item)
-        throw AppException.validation([
-          { path: "items", message: "That item isn't on this bill" },
-        ]);
+      if (!item) throw AppException.validation([{ path: "items", message: "That item isn't on this bill" }]);
       const sold = Math.round(Number(item.quantity));
       const left = sold - (returned.get(item.id) ?? 0);
-      if (req.quantity > left)
-        throw new AppException(
-          "RETURN_TOO_MANY",
-          left
-            ? `Only ${left} × ${item.productName} can still be returned`
-            : `${item.productName} was already returned`,
-        );
-      const part = (v: Prisma.Decimal) =>
-        Math.round((P(v) * req.quantity) / sold);
+      if (req.quantity > left) throw new AppException("RETURN_TOO_MANY", left ? `Only ${left} × ${item.productName} can still be returned` : `${item.productName} was already returned`);
+      const part = (v: Prisma.Decimal) => Math.round((P(v) * req.quantity) / sold);
       lines.push({
         posSaleItemId: item.id,
         quantity: req.quantity,
@@ -1234,48 +972,24 @@ export class PosService {
     const grand = P(sale.grandTotal);
     const already = P(sale.amountRefunded);
     // Last return of everything: pay back exactly what is left (absorbs round-off).
-    const everything = sale.items.every(
-      (i) =>
-        Math.round(Number(i.quantity)) ===
-        (returned.get(i.id) ?? 0) +
-          (lines.find((l) => l.posSaleItemId === i.id)?.quantity ?? 0),
-    );
+    const everything = sale.items.every((i) => Math.round(Number(i.quantity)) === (returned.get(i.id) ?? 0) + (lines.find((l) => l.posSaleItemId === i.id)?.quantity ?? 0));
     let amount = lines.reduce((s, l) => s + l.amount, 0);
     if (everything) amount = grand - already;
     amount = Math.min(amount, grand - already);
-    if (amount <= 0)
-      throw new AppException(
-        "NOTHING_TO_REFUND",
-        "Nothing left to refund on this bill",
-      );
+    if (amount <= 0) throw new AppException("NOTHING_TO_REFUND", "Nothing left to refund on this bill");
 
-    const paidBy = (m: PaymentMethod) =>
-      sale.payments
-        .filter((x) => x.method === m)
-        .reduce((s, x) => s + P(x.amount), 0) -
-      (m === "CASH" ? P(sale.changeReturned) : 0);
+    const paidBy = (m: PaymentMethod) => sale.payments.filter((x) => x.method === m).reduce((s, x) => s + P(x.amount), 0) - (m === "CASH" ? P(sale.changeReturned) : 0);
     if (body.method !== "CASH") {
-      const refundedBy = sale.refunds
-        .filter((r) => r.method === body.method)
-        .reduce((s, r) => s + P(r.amount), 0);
-      if (amount > paidBy(body.method) - refundedBy)
-        throw new AppException(
-          "REFUND_METHOD",
-          `This bill wasn't paid that much by ${body.method.toLowerCase()}. Refund in cash instead.`,
-        );
+      const refundedBy = sale.refunds.filter((r) => r.method === body.method).reduce((s, r) => s + P(r.amount), 0);
+      if (amount > paidBy(body.method) - refundedBy) throw new AppException("REFUND_METHOD", `This bill wasn't paid that much by ${body.method.toLowerCase()}. Refund in cash instead.`);
     }
     let cashSession: string | null = null;
     if (body.method === "CASH") {
       const mine = await this.currentSession(auth.userId);
-      if (!mine)
-        throw new AppException("NO_SHIFT", "Open a shift to pay cash back");
+      if (!mine) throw new AppException("NO_SHIFT", "Open a shift to pay cash back");
       cashSession = mine.id;
       const inDrawer = await this.expectedCash(this.prisma, mine.id);
-      if (P(inDrawer) < amount)
-        throw new AppException(
-          "NOT_ENOUGH_CASH",
-          `Only ₹${inDrawer.toFixed(2)} should be in the drawer`,
-        );
+      if (P(inDrawer) < amount) throw new AppException("NOT_ENOUGH_CASH", `Only ₹${inDrawer.toFixed(2)} should be in the drawer`);
     }
 
     const refund = await this.prisma.$transaction(async (tx) => {
@@ -1283,14 +997,9 @@ export class PosService {
         UPDATE pos_sales SET amount_refunded = amount_refunded + ${D(amount)},
           status = CASE WHEN amount_refunded + ${D(amount)} >= grand_total THEN 'REFUNDED'::"PosSaleStatus" ELSE status END, updated_at = now()
         WHERE id = ${saleId}::uuid AND status = 'COMPLETED' AND amount_refunded = ${sale.amountRefunded}`;
-      if (n !== 1)
-        throw AppException.conflict(
-          "STALE_SALE",
-          "This bill changed a moment ago. Please try again.",
-        );
+      if (n !== 1) throw AppException.conflict("STALE_SALE", "This bill changed a moment ago. Please try again.");
       const cn = await this.docs.next(tx, sale.branchId, "CREDIT_NOTE");
-      const sum = (f: (l: (typeof lines)[number]) => number) =>
-        lines.reduce((s, l) => s + f(l), 0);
+      const sum = (f: (l: (typeof lines)[number]) => number) => lines.reduce((s, l) => s + f(l), 0);
       const branch = await tx.branch.findUniqueOrThrow({
         where: { id: sale.branchId },
         select: { stateCode: true },
@@ -1386,13 +1095,8 @@ export class PosService {
       where: { sessionId },
       _sum: { amount: true },
     });
-    const m = (t: string) =>
-      moves.find((x) => x.type === t)?._sum.amount ?? new Prisma.Decimal(0);
-    const expected = m("OPENING_FLOAT")
-      .plus(m("CASH_SALE"))
-      .plus(m("PAY_IN"))
-      .plus(m("PAY_OUT"))
-      .plus(m("CASH_REFUND"));
+    const m = (t: string) => moves.find((x) => x.type === t)?._sum.amount ?? new Prisma.Decimal(0);
+    const expected = m("OPENING_FLOAT").plus(m("CASH_SALE")).plus(m("PAY_IN")).plus(m("PAY_OUT")).plus(m("CASH_REFUND"));
     return {
       sessionId,
       terminal: s.terminal.name,
@@ -1415,12 +1119,7 @@ export class PosService {
   }
 
   /** Totals over completed (and later refunded) bills. Refunds are reported separately and subtracted from net sales. */
-  async aggregate(where: {
-    sessionId?: string;
-    branchId?: string;
-    from?: Date;
-    to?: Date;
-  }) {
+  async aggregate(where: { sessionId?: string; branchId?: string; from?: Date; to?: Date }) {
     const saleWhere: Prisma.PosSaleWhereInput = {
       ...(where.sessionId ? { sessionId: where.sessionId } : {}),
       ...(where.branchId ? { branchId: where.branchId } : {}),
@@ -1432,75 +1131,71 @@ export class PosService {
         in: ["COMPLETED", "REFUNDED"] as Array<"COMPLETED" | "REFUNDED">,
       },
     };
-    const [sums, held, cancelled, payments, refunds, items] = await Promise.all(
-      [
-        this.prisma.posSale.aggregate({
-          where: done,
-          _count: true,
-          _sum: {
-            subtotal: true,
-            discountTotal: true,
-            taxableAmount: true,
-            cgstTotal: true,
-            sgstTotal: true,
-            igstTotal: true,
-            roundOff: true,
-            grandTotal: true,
-            changeReturned: true,
-          },
-        }),
-        this.prisma.posSale.count({
-          where: {
-            ...(where.sessionId ? { sessionId: where.sessionId } : {}),
-            ...(where.branchId ? { branchId: where.branchId } : {}),
-            status: "HELD",
-          },
-        }),
-        this.prisma.posSale.aggregate({
-          where: {
+    const [sums, held, cancelled, payments, refunds, items] = await Promise.all([
+      this.prisma.posSale.aggregate({
+        where: done,
+        _count: true,
+        _sum: {
+          subtotal: true,
+          discountTotal: true,
+          taxableAmount: true,
+          cgstTotal: true,
+          sgstTotal: true,
+          igstTotal: true,
+          roundOff: true,
+          grandTotal: true,
+          changeReturned: true,
+        },
+      }),
+      this.prisma.posSale.count({
+        where: {
+          ...(where.sessionId ? { sessionId: where.sessionId } : {}),
+          ...(where.branchId ? { branchId: where.branchId } : {}),
+          status: "HELD",
+        },
+      }),
+      this.prisma.posSale.aggregate({
+        where: {
+          ...saleWhere,
+          ...(where.from
+            ? {
+                completedAt: undefined,
+                cancelledAt: { gte: where.from, lt: where.to },
+              }
+            : {}),
+          status: "CANCELLED",
+          billNumber: { not: null },
+        },
+        _count: true,
+        _sum: { grandTotal: true },
+      }),
+      this.prisma.posPayment.groupBy({
+        by: ["method"],
+        where: { posSale: done },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.refund.groupBy({
+        by: ["method"],
+        where: {
+          posSale: {
             ...saleWhere,
-            ...(where.from
-              ? {
-                  completedAt: undefined,
-                  cancelledAt: { gte: where.from, lt: where.to },
-                }
-              : {}),
-            status: "CANCELLED",
-            billNumber: { not: null },
+            ...(where.from ? { completedAt: undefined } : {}),
           },
-          _count: true,
-          _sum: { grandTotal: true },
-        }),
-        this.prisma.posPayment.groupBy({
-          by: ["method"],
-          where: { posSale: done },
-          _sum: { amount: true },
-          _count: true,
-        }),
-        this.prisma.refund.groupBy({
-          by: ["method"],
-          where: {
-            posSale: {
-              ...saleWhere,
-              ...(where.from ? { completedAt: undefined } : {}),
-            },
-            ...(where.from
-              ? { createdAt: { gte: where.from, lt: where.to } }
-              : {}),
-            reason: { not: { startsWith: "Bill cancelled" } },
-          },
-          _sum: { amount: true },
-          _count: true,
-        }),
-        this.prisma.posSaleItem.groupBy({
-          by: ["productName"],
-          where: { posSale: done },
-          _sum: { quantity: true, lineTotal: true },
-          orderBy: { _sum: { lineTotal: "desc" } },
-          take: 10,
-        }),
-      ],
-    );
+          ...(where.from ? { createdAt: { gte: where.from, lt: where.to } } : {}),
+          reason: { not: { startsWith: "Bill cancelled" } },
+        },
+        _sum: { amount: true },
+        _count: true,
+      }),
+      this.prisma.posSaleItem.groupBy({
+        by: ["productName"],
+        where: { posSale: done },
+        _sum: { quantity: true, lineTotal: true },
+        orderBy: { _sum: { lineTotal: "desc" } },
+        take: 10,
+      }),
+    ]);
     const z = new Prisma.Decimal(0);
     const change = sums._sum.changeReturned ?? z;
     const refundTotal = refunds.reduce((s, x) => s.plus(x._sum.amount ?? z), z);
@@ -1518,9 +1213,7 @@ export class PosService {
       byMethod: payments
         .map((x) => ({
           method: x.method,
-          amount: (x._sum.amount ?? z)
-            .minus(x.method === "CASH" ? change : 0)
-            .toFixed(2),
+          amount: (x._sum.amount ?? z).minus(x.method === "CASH" ? change : 0).toFixed(2),
           count: x._count,
         }))
         .sort((a, b) => Number(b.amount) - Number(a.amount)),
@@ -1554,10 +1247,7 @@ export function presentSale(s: SaleRow) {
     sessionId: s.sessionId,
     terminal: s.session.terminal.name,
     cashier: s.cashier.user.fullName,
-    customer:
-      s.customerId || s.customerName || s.customerPhone
-        ? { id: s.customerId, name: s.customerName, phone: s.customerPhone }
-        : null,
+    customer: s.customerId || s.customerName || s.customerPhone ? { id: s.customerId, name: s.customerName, phone: s.customerPhone } : null,
     coupon: s.coupon?.code ?? null,
     manualDiscountReason: s.manualDiscountReason,
     items: s.items.map((i) => ({

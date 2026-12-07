@@ -9,10 +9,7 @@ import { NoAccess } from "@/components/shell";
 import { ErrorText, Pill, Skeleton } from "@/components/ui";
 import { pos } from "@/lib/pos";
 
-const todayIst = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(
-    new Date(),
-  );
+const todayIst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 /** End-of-day: every shift's cash count and the branch's counter totals, ready to print and file. */
 export default function DayClosePage() {
@@ -36,19 +33,9 @@ export default function DayClosePage() {
         <h1 className="mr-auto text-2xl font-bold text-choco-700">Day close</h1>
         <label className="text-sm print:hidden">
           <span className="label">Day</span>
-          <input
-            type="date"
-            className="input"
-            value={date}
-            max={todayIst()}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <input type="date" className="input" value={date} max={todayIst()} onChange={(e) => setDate(e.target.value)} />
         </label>
-        <button
-          type="button"
-          className="btn-outline print:hidden"
-          onClick={() => window.print()}
-        >
+        <button type="button" className="btn-outline print:hidden" onClick={() => window.print()}>
           Print
         </button>
       </div>
@@ -60,14 +47,9 @@ export default function DayClosePage() {
       ) : (
         <div className="space-y-4">
           {r.data.openShifts ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
-            >
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               {r.data.openShifts} shift
-              {r.data.openShifts === 1 ? " is" : "s are"} still open. Figures
-              will change until{" "}
-              {r.data.openShifts === 1 ? "it closes" : "they close"}.
+              {r.data.openShifts === 1 ? " is" : "s are"} still open. Figures will change until {r.data.openShifts === 1 ? "it closes" : "they close"}.
             </p>
           ) : null}
           <section className="card p-4">
@@ -98,32 +80,13 @@ export default function DayClosePage() {
                         <td className="td">{s.cashier}</td>
                         <td className="td text-stone-600">
                           {istTime(s.openedAt)}
-                          {s.closedAt ? ` to ${istTime(s.closedAt)}` : ""}{" "}
-                          {s.status === "OPEN" ? (
-                            <Pill tone="green">Open</Pill>
-                          ) : null}
+                          {s.closedAt ? ` to ${istTime(s.closedAt)}` : ""} {s.status === "OPEN" ? <Pill tone="green">Open</Pill> : null}
                         </td>
-                        <td className="td text-right tabular-nums">
-                          {formatINR(s.openingCash) || "₹0"}
-                        </td>
-                        <td className="td text-right tabular-nums">
-                          {s.expectedCash
-                            ? formatINR(s.expectedCash) || "₹0"
-                            : "—"}
-                        </td>
-                        <td className="td text-right tabular-nums">
-                          {s.countedCash
-                            ? formatINR(s.countedCash) || "₹0"
-                            : "—"}
-                        </td>
-                        <td
-                          className={`td text-right tabular-nums ${v ? (v < 0 ? "text-red-700" : "text-amber-800") : ""}`}
-                        >
-                          {v === null
-                            ? "—"
-                            : v === 0
-                              ? "Matches"
-                              : `${v < 0 ? "Short" : "Over"} ${formatINR(Math.abs(v))}`}
+                        <td className="td text-right tabular-nums">{formatINR(s.openingCash) || "₹0"}</td>
+                        <td className="td text-right tabular-nums">{s.expectedCash ? formatINR(s.expectedCash) || "₹0" : "—"}</td>
+                        <td className="td text-right tabular-nums">{s.countedCash ? formatINR(s.countedCash) || "₹0" : "—"}</td>
+                        <td className={`td text-right tabular-nums ${v ? (v < 0 ? "text-red-700" : "text-amber-800") : ""}`}>
+                          {v === null ? "—" : v === 0 ? "Matches" : `${v < 0 ? "Short" : "Over"} ${formatINR(Math.abs(v))}`}
                         </td>
                       </tr>
                     );
@@ -131,9 +94,7 @@ export default function DayClosePage() {
                 </tbody>
               </table>
             ) : (
-              <p className="p-4 text-sm text-stone-500">
-                No shifts on this day.
-              </p>
+              <p className="p-4 text-sm text-stone-500">No shifts on this day.</p>
             )}
           </section>
         </div>

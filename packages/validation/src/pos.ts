@@ -2,10 +2,7 @@ import { z } from "zod";
 import { indianMobile, moneyString, pagination } from "./common";
 
 const isoDate = z.iso.date();
-const positiveMoney = moneyString.refine(
-  (v) => Number(v) > 0,
-  "Must be more than 0",
-);
+const positiveMoney = moneyString.refine((v) => Number(v) > 0, "Must be more than 0");
 const pin = z.string().regex(/^\d{4,6}$/, "PIN is 4 to 6 digits");
 
 export const openSessionSchema = z.object({

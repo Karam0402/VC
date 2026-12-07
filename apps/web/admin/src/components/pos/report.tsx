@@ -1,9 +1,5 @@
 "use client";
-import {
-  formatINR,
-  type PosShiftReport,
-  type PosTotals,
-} from "@erp/api-client";
+import { formatINR, type PosShiftReport, type PosTotals } from "@erp/api-client";
 import { METHOD_LABEL } from "@/lib/pos";
 
 const money = (v: string) => formatINR(v) || "₹0";
@@ -14,24 +10,11 @@ const ist = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
 });
-export const istTime = (d: string | null | undefined) =>
-  d ? ist.format(new Date(d)) : "";
+export const istTime = (d: string | null | undefined) => (d ? ist.format(new Date(d)) : "");
 
-function Row({
-  label,
-  value,
-  strong,
-  testId,
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-  testId?: string;
-}) {
+function Row({ label, value, strong, testId }: { label: string; value: string; strong?: boolean; testId?: string }) {
   return (
-    <div
-      className={`flex justify-between gap-4 py-1 text-sm ${strong ? "font-semibold" : ""}`}
-    >
+    <div className={`flex justify-between gap-4 py-1 text-sm ${strong ? "font-semibold" : ""}`}>
       <dt className="text-stone-600">{label}</dt>
       <dd className="tabular-nums" data-testid={testId}>
         {value}
@@ -52,39 +35,21 @@ export function SalesTotals({ r }: { r: PosTotals }) {
         <Row label="CGST" value={money(r.cgst)} />
         <Row label="SGST" value={money(r.sgst)} />
         {Number(r.igst) ? <Row label="IGST" value={money(r.igst)} /> : null}
-        <Row
-          label="Refunds"
-          value={`− ${money(r.refunds.amount)} (${r.refunds.count})`}
-        />
-        <Row
-          label="Net sales"
-          value={money(r.netSales)}
-          strong
-          testId="report-net"
-        />
-        <Row
-          label="Cancelled bills"
-          value={`${r.cancelled.count} · ${money(r.cancelled.amount)}`}
-        />
-        {r.held ? (
-          <Row label="Bills still on hold" value={String(r.held)} />
-        ) : null}
+        <Row label="Refunds" value={`− ${money(r.refunds.amount)} (${r.refunds.count})`} />
+        <Row label="Net sales" value={money(r.netSales)} strong testId="report-net" />
+        <Row label="Cancelled bills" value={`${r.cancelled.count} · ${money(r.cancelled.amount)}`} />
+        {r.held ? <Row label="Bills still on hold" value={String(r.held)} /> : null}
       </dl>
       <div>
         <table className="w-full text-sm">
-          <caption className="pb-1 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">
-            Takings by payment
-          </caption>
+          <caption className="pb-1 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">Takings by payment</caption>
           <tbody className="divide-y divide-stone-100">
             {r.byMethod.length ? (
               r.byMethod.map((m) => (
                 <tr key={m.method}>
                   <td className="py-1">{METHOD_LABEL[m.method] ?? m.method}</td>
                   <td className="py-1 text-right text-stone-500">{m.count}</td>
-                  <td
-                    className="py-1 text-right tabular-nums"
-                    data-testid={`method-${m.method}`}
-                  >
+                  <td className="py-1 text-right tabular-nums" data-testid={`method-${m.method}`}>
                     {money(m.amount)}
                   </td>
                 </tr>
@@ -98,19 +63,13 @@ export function SalesTotals({ r }: { r: PosTotals }) {
         </table>
         {r.topItems.length ? (
           <table className="mt-4 w-full text-sm">
-            <caption className="pb-1 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">
-              Best sellers
-            </caption>
+            <caption className="pb-1 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase">Best sellers</caption>
             <tbody className="divide-y divide-stone-100">
               {r.topItems.slice(0, 5).map((i) => (
                 <tr key={i.name}>
                   <td className="py-1">{i.name}</td>
-                  <td className="py-1 text-right text-stone-500">
-                    × {i.quantity}
-                  </td>
-                  <td className="py-1 text-right tabular-nums">
-                    {money(i.amount)}
-                  </td>
+                  <td className="py-1 text-right text-stone-500">× {i.quantity}</td>
+                  <td className="py-1 text-right tabular-nums">{money(i.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -130,23 +89,9 @@ export function CashSummary({ c }: { c: PosShiftReport["cash"] }) {
       <Row label="Pay-ins" value={`+ ${money(c.payIns)}`} />
       <Row label="Pay-outs" value={`− ${money(c.payOuts)}`} />
       <Row label="Cash refunds" value={`− ${money(c.refunds)}`} />
-      <Row
-        label="Expected in drawer"
-        value={money(c.expected)}
-        strong
-        testId="cash-expected"
-      />
-      {c.counted !== null ? (
-        <Row label="Counted" value={money(c.counted)} />
-      ) : null}
-      {v !== null ? (
-        <Row
-          label={v === 0 ? "Drawer matches" : v > 0 ? "Over by" : "Short by"}
-          value={money(String(Math.abs(v)))}
-          strong
-          testId="cash-variance"
-        />
-      ) : null}
+      <Row label="Expected in drawer" value={money(c.expected)} strong testId="cash-expected" />
+      {c.counted !== null ? <Row label="Counted" value={money(c.counted)} /> : null}
+      {v !== null ? <Row label={v === 0 ? "Drawer matches" : v > 0 ? "Over by" : "Short by"} value={money(String(Math.abs(v)))} strong testId="cash-variance" /> : null}
     </dl>
   );
 }
