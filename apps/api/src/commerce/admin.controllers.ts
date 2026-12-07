@@ -55,8 +55,13 @@ export class AdminOrdersController {
       ...(q.fulfillmentType ? { fulfillmentType: q.fulfillmentType } : {}),
       ...(q.paymentStatus ? { paymentStatus: q.paymentStatus } : {}),
       ...(q.date ? { OR: [{ scheduledFor: { gte: istStartOfDay(q.date), lt: istStartOfDay(addDays(q.date, 1)) } }, { scheduledFor: null, createdAt: { gte: istStartOfDay(q.date), lt: istStartOfDay(addDays(q.date, 1)) } }] } : {}),
-      ...(q.q ? { OR: [{ orderNumber: { contains: q.q, mode: "insensitive" } }, { customer: { phone: { contains: q.q } } }, { customer: { fullName: { contains: q.q, mode: "insensitive" } } }] } : {}),
     };
+    // Date and search each use OR, so they are combined with AND rather than one replacing the other.
+    if (q.q) {
+      // Prisma passes "contains" text straight into LIKE, so % and _ are escaped to be searched as typed.
+      const text = q.q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      where.AND = [{ OR: [{ orderNumber: { contains: text, mode: "insensitive" } }, await this.customerMatch(text)] }];
+    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize, include: { customer: { select: { fullName: true, phone: true } }, deliverySlot: { select: { label: true } }, _count: { select: { items: true } } } }),
       this.prisma.order.count({ where }),
@@ -65,6 +70,20 @@ export class AdminOrdersController {
       data: rows.map((o) => ({ id: o.id, orderNumber: o.orderNumber, status: o.status, paymentStatus: o.paymentStatus, paymentProvider: o.paymentProvider, fulfillmentType: o.fulfillmentType, channel: o.channel, customer: o.customer, total: o.grandTotal.toFixed(2), items: o._count.items, scheduledFor: o.scheduledFor, slot: o.deliverySlot?.label ?? null, createdAt: o.createdAt, version: o.version })),
       meta: pageMeta(q.page, q.pageSize, total),
     };
+  }
+
+  /**
+   * Customers whose phone or name contains the search text. Looked up first through the trigram
+   * indexes (a relation filter makes Prisma join users twice and scan every order). `text` is already LIKE-escaped. A very broad
+   * search such as "9" falls back to the relation filter so no matching order is ever left out.
+   */
+  private async customerMatch(text: string): Promise<Prisma.OrderWhereInput> {
+    const cap = 1000;
+    const like = `%${text}%`;
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM users WHERE phone LIKE ${like} UNION SELECT id FROM users WHERE full_name ILIKE ${like} LIMIT ${cap + 1}`;
+    if (rows.length > cap) return { customer: { OR: [{ phone: { contains: text } }, { fullName: { contains: text, mode: "insensitive" } }] } };
+    return { customerId: { in: rows.map((r) => r.id) } };
   }
 
   @Get(":id")

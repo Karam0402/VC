@@ -64,28 +64,33 @@ export class NotificationsController {
   @Get("audience/:audience")
   async audienceSize(@Param("audience") audience: string) {
     if (!(audience in AUDIENCE)) throw AppException.notFound("Audience");
-    const ids = await this.audience(audience as Audience);
-    const withPush = ids.length ? await this.prisma.deviceToken.groupBy({ by: ["userId"], where: { userId: { in: ids } } }) : [];
-    return { data: { audience, label: AUDIENCE[audience as Audience], customers: ids.length, withApp: withPush.length } };
+    const [r] = await this.prisma.$queryRaw<Array<{ customers: bigint; with_app: bigint }>>`
+      SELECT COUNT(*) AS customers, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = u.id)) AS with_app
+      FROM users u WHERE ${this.audience(audience as Audience)}`;
+    return { data: { audience, label: AUDIENCE[audience as Audience], customers: Number(r?.customers ?? 0), withApp: Number(r?.with_app ?? 0) } };
   }
 
   @Post("broadcast")
   @ApiZodBody(broadcastSchema)
   async broadcast(@CurrentUser() auth: AuthContext, @Body(new ZodPipe(broadcastSchema)) b: z.infer<typeof broadcastSchema>) {
     if (b.channels.includes("PUSH") && !this.notify.pushEnabled) throw new AppException("PUSH_NOT_CONFIGURED", "Phone notifications aren't set up yet. Send to the in-app inbox only, or add the Firebase key first.", 422);
-    const ids = await this.audience(b.audience);
-    if (!ids.length) throw new AppException("NO_RECIPIENTS", "No customers match this audience", 422);
+    const who = this.audience(b.audience);
     const broadcastId = randomUUID();
-    const data = { broadcastId, audience: b.audience, ...(b.link ? { link: b.link } : {}) } as Prisma.InputJsonValue;
-    const now = new Date();
-    if (b.channels.includes("IN_APP"))
-      for (let i = 0; i < ids.length; i += 1000)
-        await this.prisma.notification.createMany({ data: ids.slice(i, i + 1000).map((userId) => ({ userId, channel: "IN_APP" as const, type: "PROMOTION", title: b.title, body: b.body, data, status: "SENT" as const, sentAt: now })) });
+    const data = { broadcastId, audience: b.audience, ...(b.link ? { link: b.link } : {}) };
+    // One statement for the whole audience: no row-by-row inserts and no huge parameter lists.
+    const recipients = b.channels.includes("IN_APP")
+      ? await this.prisma.$executeRaw`
+          INSERT INTO notifications (id, user_id, channel, type, title, body, data, status, sent_at, created_at)
+          SELECT gen_random_uuid(), u.id, 'IN_APP', 'PROMOTION', ${b.title}, ${b.body}, ${JSON.stringify(data)}::jsonb, 'SENT', now(), now()
+          FROM users u WHERE ${who}`
+      : Number((await this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(*) AS n FROM users u WHERE ${who}`)[0]?.n ?? 0);
+    if (!recipients) throw new AppException("NO_RECIPIENTS", "No customers match this audience", 422);
     let pushRow: string | null = null;
     if (b.channels.includes("PUSH")) {
       // One row for the whole push send; it is updated when the background send finishes.
       pushRow = (await this.prisma.notification.create({ data: { userId: null, audience: b.audience, channel: "PUSH", type: "PROMOTION", title: b.title, body: b.body, data, status: "QUEUED" } })).id;
       const id = pushRow;
+      const ids = (await this.prisma.$queryRaw<Array<{ id: string }>>`SELECT u.id FROM users u WHERE ${who} AND EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = u.id)`).map((r) => r.id);
       void this.notify
         .pushToUsers(ids, b.title, b.body, { type: "PROMOTION", broadcastId, ...(b.link ? { link: b.link } : {}) })
         .then((sent) => this.prisma.notification.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), providerMessageId: `${sent} devices` } }))
@@ -94,8 +99,8 @@ export class NotificationsController {
           await this.prisma.notification.update({ where: { id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 500) } });
         });
     }
-    await this.audit.log({ actorId: auth.userId, action: "notifications.broadcast", entityType: "broadcast", after: { broadcastId, title: b.title, audience: b.audience, channels: b.channels, recipients: ids.length } });
-    return { data: { id: broadcastId, recipients: ids.length, channels: b.channels } };
+    await this.audit.log({ actorId: auth.userId, action: "notifications.broadcast", entityType: "broadcast", after: { broadcastId, title: b.title, audience: b.audience, channels: b.channels, recipients } });
+    return { data: { id: broadcastId, recipients, channels: b.channels } };
   }
 
   @Get("broadcasts")
@@ -114,21 +119,19 @@ export class NotificationsController {
     };
   }
 
-  /** Active customers who allow offers and announcements, in the chosen group. */
-  private async audience(a: Audience): Promise<string[]> {
+  /** WHERE clause (on `users u`) for active customers who allow offers, in the chosen group. */
+  private audience(a: Audience): Prisma.Sql {
     const month = Number(istDate().slice(5, 7));
-    const bought = (since: Prisma.Sql) => Prisma.sql`(EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = u.id AND o.placed_at IS NOT NULL AND o.status <> 'CANCELLED' ${since === Prisma.empty ? Prisma.empty : Prisma.sql`AND o.placed_at >= ${since}`})
-      OR EXISTS (SELECT 1 FROM pos_sales s WHERE s.customer_id = u.id AND s.status IN ('COMPLETED', 'REFUNDED') ${since === Prisma.empty ? Prisma.empty : Prisma.sql`AND s.completed_at >= ${since}`}))`;
+    const bought = (since: Prisma.Sql | null) => Prisma.sql`(EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = u.id AND o.placed_at IS NOT NULL AND o.status <> 'CANCELLED' ${since ? Prisma.sql`AND o.placed_at >= ${since}` : Prisma.empty})
+      OR EXISTS (SELECT 1 FROM pos_sales s WHERE s.customer_id = u.id AND s.status IN ('COMPLETED', 'REFUNDED') ${since ? Prisma.sql`AND s.completed_at >= ${since}` : Prisma.empty}))`;
     const days = (d: number) => Prisma.sql`now() - make_interval(days => ${d})`;
     const filter: Record<Audience, Prisma.Sql> = {
       ALL_CUSTOMERS: Prisma.empty,
       ORDERED_LAST_30_DAYS: Prisma.sql`AND ${bought(days(30))}`,
-      NOT_ORDERED_60_DAYS: Prisma.sql`AND ${bought(Prisma.empty)} AND NOT ${bought(days(60))}`,
+      NOT_ORDERED_60_DAYS: Prisma.sql`AND ${bought(null)} AND NOT ${bought(days(60))}`,
       BIRTHDAY_THIS_MONTH: Prisma.sql`AND EXTRACT(MONTH FROM u.date_of_birth) = ${month}`,
     };
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT u.id FROM users u WHERE u.type = 'CUSTOMER' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.promo_opt_in ${filter[a]}`;
-    return rows.map((r) => r.id);
+    return Prisma.sql`u.type = 'CUSTOMER' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.promo_opt_in ${filter[a]}`;
   }
 }
 

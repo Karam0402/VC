@@ -149,7 +149,13 @@ export const broadcastSchema = z.object({
   body: z.string().trim().min(3).max(240),
   audience: z.enum(["ALL_CUSTOMERS", "ORDERED_LAST_30_DAYS", "NOT_ORDERED_60_DAYS", "BIRTHDAY_THIS_MONTH"]),
   channels: z.array(z.enum(["IN_APP", "PUSH"])).min(1),
-  link: z.string().trim().max(200).optional(),
+  /** A page inside the app, e.g. /products/plum-cake. Outside links are not allowed in announcements. */
+  link: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^\/(?![/\\])[\w\-./?=&%#]*$/, "Use a page of your shop, starting with /")
+    .optional(),
 });
 
 export const alertSettingsSchema = patchOf(

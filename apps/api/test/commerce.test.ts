@@ -497,6 +497,16 @@ describe("staff order handling", () => {
 
     const list = await t.http.get(`/api/v1/admin/orders?status=CANCELLED&q=${encodeURIComponent(c.phone.slice(-6))}`).set(bearer(owner)).expect(200);
     expect(list.body.data.map((o: { id: string }) => o.id)).toContain(id);
+    // Search and date filter apply together: a date with no orders finds nothing.
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const q = encodeURIComponent(c.phone.slice(-6));
+    const sameDay = await t.http.get(`/api/v1/admin/orders?date=${today}&q=${q}`).set(bearer(owner)).expect(200);
+    expect(sameDay.body.data.map((o: { id: string }) => o.id)).toContain(id);
+    const otherDay = await t.http.get(`/api/v1/admin/orders?date=2020-01-01&q=${q}`).set(bearer(owner)).expect(200);
+    expect(otherDay.body.data).toHaveLength(0);
+    // A search of "%" is literal text, not a wildcard.
+    const pct = await t.http.get(`/api/v1/admin/orders?q=${encodeURIComponent("%")}`).set(bearer(owner)).expect(200);
+    expect(pct.body.data.map((o: { id: string }) => o.id)).not.toContain(id);
   });
 
   it("refunds part of an online payment", async () => {

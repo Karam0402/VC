@@ -1,6 +1,6 @@
 /**
  * Rebuild a throwaway database (end-to-end tests): create it if missing, wipe the schema,
- * apply migrations and seed. Refuses to touch anything whose name doesn't end in _test or _e2e.
+ * apply migrations and seed. Refuses to touch anything whose name doesn't end in _test, _e2e or _perf.
  *
  *   DATABASE_URL=postgresql://…/food_bakery_erp_e2e tsx scripts/reset-test-db.ts
  */
@@ -12,8 +12,8 @@ import pg from "pg";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const url = new URL(process.env.DATABASE_URL ?? "");
 const dbName = url.pathname.slice(1);
-if (!/_(test|e2e)$/.test(dbName)) {
-  console.error(`Refusing to reset "${dbName}": only databases ending in _test or _e2e`);
+if (!/_(test|e2e|perf)$/.test(dbName)) {
+  console.error(`Refusing to reset "${dbName}": only databases ending in _test, _e2e or _perf`);
   process.exit(1);
 }
 

@@ -602,6 +602,8 @@ model User {
 
   @@index([type, status])
   @@index([createdAt])
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_phone_trgm_idx") // admin order search
+  @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_full_name_trgm_idx") // admin order search
   @@map("users")
 }
 
@@ -1226,6 +1228,8 @@ model Order {
   @@index([customerId, createdAt])
   @@index([branchId, scheduledFor])
   @@index([createdAt])
+  @@index([placedAt]) // reports and dashboards filter by when the order was placed
+  @@index([orderNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "orders_order_number_trgm_idx") // admin order search
   @@map("orders")
 }
 
@@ -2063,6 +2067,8 @@ model PosSale {
   @@index([branchId, status, createdAt])
   @@index([sessionId])
   @@index([customerId])
+  @@index([completedAt]) // reports and dashboards filter by when the bill was completed
+  @@index([cashierId, completedAt]) // staff report
   @@map("pos_sales")
 }
 

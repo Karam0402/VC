@@ -73,6 +73,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
   const env = parsed.data;
+  // API docs describe every route: off in production unless switched on deliberately.
+  if (env.NODE_ENV === "production" && source.SWAGGER_ENABLED === undefined) env.SWAGGER_ENABLED = false;
   if (env.NODE_ENV === "production") {
     if (env.SMS_PROVIDER === "console" || env.MAIL_PROVIDER === "console") {
       throw new Error("Console SMS/mail providers log OTPs and reset links and are not allowed in production");
