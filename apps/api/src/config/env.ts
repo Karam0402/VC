@@ -35,7 +35,9 @@ export const envSchema = z.object({
   // Real providers are plugged in once the business picks a DLT-registered SMS
   // gateway and an email service (see docs/ROADMAP.md). Console is dev/test only.
   SMS_PROVIDER: z.enum(["console"]).default("console"),
-  MAIL_PROVIDER: z.enum(["console"]).default("console"),
+  MAIL_PROVIDER: z.enum(["console", "smtp"]).default("console"),
+  SMTP_URL: z.string().optional(), // smtps://user:password@smtp.example.com:465 (any SMTP service: SES, Zoho, Gmail Workspace…)
+  MAIL_FROM: z.string().default("Food & Bakery ERP <no-reply@localhost>"),
 
   CLOUDINARY_URL: z.string().optional(), // cloudinary://<api_key>:<api_secret>@<cloud_name>
   MEDIA_FOLDER_PREFIX: z.string().regex(/^[a-z0-9-]+$/).default("erp"),
@@ -75,6 +77,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.SMS_PROVIDER === "console" || env.MAIL_PROVIDER === "console") {
       throw new Error("Console SMS/mail providers log OTPs and reset links and are not allowed in production");
     }
+    if (env.MAIL_PROVIDER === "smtp" && !env.SMTP_URL) throw new Error("SMTP_URL is required when MAIL_PROVIDER is smtp");
     if (env.CORS_ORIGINS.length === 0) throw new Error("CORS_ORIGINS must be set in production");
     if (env.RAZORPAY_KEY_ID && (!env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET)) {
       throw new Error("RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required when RAZORPAY_KEY_ID is set");

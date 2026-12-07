@@ -573,6 +573,7 @@ model User {
   referredById    String?       @map("referred_by_id") @db.Uuid
   loyaltyBalance  Int           @default(0) @map("loyalty_balance") // cache of loyalty_transactions sum
   adminNotes      String?       @map("admin_notes")
+  promoOptIn      Boolean       @default(true) @map("promo_opt_in") // offers and announcements; order updates are always sent
   lastLoginAt     DateTime?     @map("last_login_at") @db.Timestamptz(3)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1155,7 +1156,7 @@ model CouponUsage {
 /// Online orders (web, Android, iOS). In-store sales live in pos_sales.
 model Order {
   id                    String          @id @default(uuid(7)) @db.Uuid
-  orderNumber           String          @unique @map("order_number") @db.VarChar(24)
+  orderNumber           String          @unique @map("order_number") @db.VarChar(40)
   branchId              String          @map("branch_id") @db.Uuid
   customerId            String          @map("customer_id") @db.Uuid
   channel               OrderChannel
@@ -1376,7 +1377,7 @@ model Refund {
   /// Counter returns: [{ posSaleItemId, quantity, amount }] so the same item can't be returned twice.
   items            Json           @default("[]")
   /// Credit note issued for a counter return.
-  creditNoteNumber String?        @map("credit_note_number") @db.VarChar(24)
+  creditNoteNumber String?        @map("credit_note_number") @db.VarChar(40)
   restock          Boolean        @default(false)
   requestedById    String?        @map("requested_by_id") @db.Uuid
   approvedById     String?        @map("approved_by_id") @db.Uuid
@@ -1398,7 +1399,7 @@ model Refund {
 model Invoice {
   id            String      @id @default(uuid(7)) @db.Uuid
   branchId      String      @map("branch_id") @db.Uuid
-  invoiceNumber String      @map("invoice_number") @db.VarChar(24)
+  invoiceNumber String      @map("invoice_number") @db.VarChar(40)
   type          InvoiceType
   orderId       String?     @map("order_id") @db.Uuid
   posSaleId     String?     @map("pos_sale_id") @db.Uuid
@@ -1562,7 +1563,7 @@ model StockMovement {
 
 model StockTransfer {
   id             String              @id @default(uuid(7)) @db.Uuid
-  transferNumber String              @unique @map("transfer_number") @db.VarChar(24)
+  transferNumber String              @unique @map("transfer_number") @db.VarChar(40)
   fromBranchId   String              @map("from_branch_id") @db.Uuid
   toBranchId     String              @map("to_branch_id") @db.Uuid
   status         StockTransferStatus @default(DRAFT)
@@ -1622,7 +1623,7 @@ model Supplier {
 
 model PurchaseOrder {
   id           String              @id @default(uuid(7)) @db.Uuid
-  poNumber     String              @unique @map("po_number") @db.VarChar(24)
+  poNumber     String              @unique @map("po_number") @db.VarChar(40)
   branchId     String              @map("branch_id") @db.Uuid
   supplierId   String              @map("supplier_id") @db.Uuid
   status       PurchaseOrderStatus @default(DRAFT)
@@ -1667,7 +1668,7 @@ model PurchaseOrderItem {
 /// Goods Received Note. Posting a GRN creates stock batches + PURCHASE_RECEIPT movements.
 model GoodsReceipt {
   id              String    @id @default(uuid(7)) @db.Uuid
-  grnNumber       String    @unique @map("grn_number") @db.VarChar(24)
+  grnNumber       String    @unique @map("grn_number") @db.VarChar(40)
   branchId        String    @map("branch_id") @db.Uuid
   supplierId      String    @map("supplier_id") @db.Uuid
   purchaseOrderId String?   @map("purchase_order_id") @db.Uuid
@@ -1809,7 +1810,7 @@ model RecipeIngredient {
 
 model ProductionOrder {
   id                 String           @id @default(uuid(7)) @db.Uuid
-  productionNumber   String           @unique @map("production_number") @db.VarChar(24)
+  productionNumber   String           @unique @map("production_number") @db.VarChar(40)
   branchId           String           @map("branch_id") @db.Uuid
   scheduledDate      DateTime         @map("scheduled_date") @db.Date
   priority           Priority         @default(NORMAL)
@@ -2011,7 +2012,7 @@ model PosSession {
 
 model PosSale {
   id                   String        @id @default(uuid(7)) @db.Uuid
-  billNumber           String?       @map("bill_number") @db.VarChar(24) // assigned on completion (gap-free)
+  billNumber           String?       @map("bill_number") @db.VarChar(40) // assigned on completion (gap-free)
   branchId             String        @map("branch_id") @db.Uuid
   sessionId            String        @map("session_id") @db.Uuid
   cashierId            String        @map("cashier_id") @db.Uuid // staff_profiles.id

@@ -43,6 +43,7 @@ export class MeController {
         dateOfBirth: body.dateOfBirth === undefined ? undefined : body.dateOfBirth ? new Date(body.dateOfBirth) : null,
         anniversaryDate:
           body.anniversaryDate === undefined ? undefined : body.anniversaryDate ? new Date(body.anniversaryDate) : null,
+        promoOptIn: body.promoOptIn,
         ...(emailChanged ? { email: body.email, emailVerifiedAt: null } : {}),
       },
     });

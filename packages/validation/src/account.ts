@@ -10,6 +10,7 @@ export const updateProfileSchema = z
     avatarUrl: z.url().max(500).nullable(),
     dateOfBirth: isoDate.nullable(),
     anniversaryDate: isoDate.nullable(),
+    promoOptIn: z.boolean(),
   })
   .partial();
 

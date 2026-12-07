@@ -27,7 +27,7 @@ export interface AuthResult {
   isNewUser: boolean;
 }
 
-export type PublicUser = Pick<User, "id" | "type" | "fullName" | "email" | "phone" | "avatarUrl" | "referralCode"> & {
+export type PublicUser = Pick<User, "id" | "type" | "fullName" | "email" | "phone" | "avatarUrl" | "referralCode" | "promoOptIn"> & {
   phoneVerified: boolean;
   emailVerified: boolean;
   hasPassword: boolean;
@@ -45,6 +45,7 @@ export function toPublicUser(u: User): PublicUser {
     phoneVerified: u.phoneVerifiedAt !== null,
     emailVerified: u.emailVerifiedAt !== null,
     hasPassword: u.passwordHash !== null,
+    promoOptIn: u.promoOptIn,
   };
 }
 

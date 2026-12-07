@@ -71,6 +71,28 @@ export class NotificationService {
     }
   }
 
+  get pushEnabled(): boolean {
+    return this.fcm !== null;
+  }
+
+  /** Push one message to many people's phones; returns how many devices accepted it. Errors per device are skipped. */
+  async pushToUsers(userIds: string[], title: string, body: string, data: Record<string, string>): Promise<number> {
+    if (!this.fcm || !userIds.length) return 0;
+    let sent = 0;
+    for (let i = 0; i < userIds.length; i += 500) {
+      const tokens = await this.prisma.deviceToken.findMany({ where: { userId: { in: userIds.slice(i, i + 500) } }, select: { token: true } });
+      for (const t of tokens) {
+        try {
+          await this.push([t.token], title, body, data);
+          sent++;
+        } catch (e) {
+          this.logger.warn(`Push failed: ${(e as Error).message}`);
+        }
+      }
+    }
+    return sent;
+  }
+
   private async push(tokens: string[], title: string, body: string, data: Record<string, string>): Promise<string> {
     const client = await this.fcm!.auth.getClient();
     const { token: accessToken } = await client.getAccessToken();

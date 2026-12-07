@@ -12,7 +12,7 @@ import { JwtAuthGuard, PermissionsGuard } from "./auth/guards";
 import { OtpService } from "./auth/otp.service";
 import { PasswordService } from "./auth/password.service";
 import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from "./auth/providers/google-verifier";
-import { ConsoleMailProvider, MAIL_PROVIDER } from "./auth/providers/mail.provider";
+import { ConsoleMailProvider, MAIL_PROVIDER, SmtpMailProvider } from "./auth/providers/mail.provider";
 import { ConsoleSmsProvider, SMS_PROVIDER } from "./auth/providers/sms.provider";
 import { TokenService } from "./auth/token.service";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter";
@@ -57,6 +57,13 @@ import { PurchasingController } from "./inventory/purchasing.controller";
 import { StockService } from "./inventory/stock.service";
 import { ProductionController } from "./production/production.controller";
 import { KdsController } from "./kitchen/kds.controller";
+import { StaffController } from "./staff/staff.controller";
+import { WorkController } from "./staff/work.controller";
+import { ExpensesController } from "./staff/expenses.controller";
+import { ReportsController } from "./reports/reports.controller";
+import { ReportsService } from "./reports/reports.service";
+import { AlertsService } from "./notifications/alerts.service";
+import { MyNotificationReadController, NotificationsController } from "./notifications/notifications.controller";
 import { KdsGateway } from "./kitchen/kds.gateway";
 import { KitchenService } from "./kitchen/kitchen.service";
 
@@ -125,6 +132,13 @@ export class AppModule {
         PurchasingController,
         ProductionController,
         KdsController,
+        // Before StaffController: /staff/shifts etc. must not be taken for /staff/:id.
+        WorkController,
+        StaffController,
+        ExpensesController,
+        ReportsController,
+        NotificationsController,
+        MyNotificationReadController,
         AuthController,
         MeController,
         MeExtrasController,
@@ -172,9 +186,11 @@ export class AppModule {
         OrdersService,
         InvoiceService,
         NotificationService,
+        ReportsService,
+        AlertsService,
         { provide: PAYMENT_GATEWAY, useClass: RazorpayGateway },
         { provide: SMS_PROVIDER, useClass: ConsoleSmsProvider },
-        { provide: MAIL_PROVIDER, useClass: ConsoleMailProvider },
+        { provide: MAIL_PROVIDER, useClass: env.MAIL_PROVIDER === "smtp" ? SmtpMailProvider : ConsoleMailProvider },
         { provide: GOOGLE_VERIFIER, useClass: GoogleIdTokenVerifier },
         // Order matters: rate limit -> authenticate -> authorise.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

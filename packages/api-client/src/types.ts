@@ -32,6 +32,7 @@ export interface PublicUser {
   phoneVerified: boolean;
   emailVerified: boolean;
   hasPassword: boolean;
+  promoOptIn: boolean;
 }
 
 export interface Profile extends PublicUser {
