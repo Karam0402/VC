@@ -2,12 +2,14 @@
 import { formatDateTime, formatINR, type DashboardTotals } from "@erp/api-client";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth";
 import { DailyColumns, MeterList, SplitBar } from "@/components/charts";
 import { NoAccess } from "@/components/shell";
 import { ErrorText, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 import { admin } from "@/lib/api";
+import { allowed, NAV } from "@/lib/nav";
 
 const RANGES = [
   { key: "7", label: "Last 7 days", days: 7 },
@@ -100,7 +102,7 @@ export default function Overview() {
     return { from: minusDays(to, days - 1), to };
   }, [days]);
   const { data: d, isLoading, error } = useQuery({ queryKey: ["dashboard", query], queryFn: () => admin.dashboard(query), refetchInterval: 60_000, enabled: can("dashboard.view") });
-  if (!can("dashboard.view")) return <NoAccess />;
+  if (!can("dashboard.view")) return <FirstAllowedPage />;
 
   return (
     <div className="space-y-5">
@@ -192,4 +194,15 @@ export default function Overview() {
       )}
     </div>
   );
+}
+
+/** Staff without the dashboard (kitchen, bakers, cashiers) land on the first screen they can use. */
+function FirstAllowedPage() {
+  const { perms } = useAuth();
+  const router = useRouter();
+  const first = NAV.find((n) => n.href !== "/" && allowed(n, perms));
+  useEffect(() => {
+    if (first) router.replace(first.href);
+  }, [first, router]);
+  return first ? null : <NoAccess />;
 }

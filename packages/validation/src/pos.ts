@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { indianMobile, moneyString, pagination } from "./common";
+import { indianMobile, moneyString, pagination, patchOf } from "./common";
 
 const isoDate = z.iso.date();
 const positiveMoney = moneyString.refine((v) => Number(v) > 0, "Must be more than 0");
@@ -133,4 +133,4 @@ export const terminalSchema = z.object({
   paperWidthMm: z.union([z.literal(58), z.literal(80)]).default(80),
   isActive: z.boolean().default(true),
 });
-export const updateTerminalSchema = terminalSchema.partial();
+export const updateTerminalSchema = patchOf(terminalSchema);

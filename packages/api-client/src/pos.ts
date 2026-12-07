@@ -60,6 +60,8 @@ export interface PosProduct {
     barcode: string | null;
     price: string;
     mrp: string;
+    /** Pieces on the shelf for ready (stock-tracked) items; null when made to order. */
+    stock: number | null;
   }>;
   addons: Array<{
     id: string;

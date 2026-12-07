@@ -208,9 +208,12 @@ function Till({ boot }: { boot: PosBootstrap }) {
                         />
                         <span className="text-sm leading-snug font-medium">{p.name}</span>
                       </span>
-                      <span className="mt-auto pt-2 text-sm font-semibold text-choco-700 tabular-nums">
-                        {prices.length > 1 && Math.max(...prices) !== min ? "from " : ""}
-                        {formatINR(min)}
+                      <span className="mt-auto flex items-baseline justify-between gap-1 pt-2">
+                        <span className="text-sm font-semibold text-choco-700 tabular-nums">
+                          {prices.length > 1 && Math.max(...prices) !== min ? "from " : ""}
+                          {formatINR(min)}
+                        </span>
+                        <StockNote stock={stockOf(p)} />
                       </span>
                     </button>
                   </li>
@@ -519,7 +522,7 @@ function Picker({
                 >
                   <span>
                     <input type="radio" className="sr-only" name="variant" checked={variantId === v.id} onChange={() => setVariantId(v.id)} />
-                    {v.name}
+                    {v.name} <StockNote stock={v.stock} />
                   </span>
                   <span className="font-semibold tabular-nums">{formatINR(v.price)}</span>
                 </label>
@@ -718,4 +721,16 @@ function HeldModal({ held, busy, onClose, onRecall, onDiscarded }: { held: PosSa
       )}
     </Modal>
   );
+}
+
+/** Total shelf stock across a product's tracked sizes, or null when it is made to order. */
+function stockOf(p: PosProduct): number | null {
+  const tracked = p.variants.filter((v) => v.stock !== null);
+  return tracked.length ? tracked.reduce((n, v) => n + (v.stock ?? 0), 0) : null;
+}
+
+function StockNote({ stock }: { stock: number | null }) {
+  if (stock === null) return null;
+  if (stock <= 0) return <span className="text-xs font-medium text-red-700">Sold out</span>;
+  return <span className={`text-xs tabular-nums ${stock <= 3 ? "font-medium text-amber-800" : "text-stone-500"}`}>{stock} left</span>;
 }

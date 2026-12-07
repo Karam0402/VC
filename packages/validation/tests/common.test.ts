@@ -49,3 +49,18 @@ describe("registerSchema", () => {
     expect(r.phone).toBe("+919876543210");
   });
 });
+
+describe("edit (PATCH) schemas", () => {
+  it("never fill in defaults for fields the edit didn't send", async () => {
+    const v = await import("../src");
+    expect(v.updateCouponSchema.parse({ isActive: false })).toEqual({ isActive: false });
+    expect(v.updateInventoryItemSchema.parse({ name: "Amul butter" })).toEqual({ name: "Amul butter" });
+    expect(v.updateSupplierSchema.parse({ name: "Pune Dairy" })).toEqual({ name: "Pune Dairy" });
+    expect(v.updateTerminalSchema.parse({ name: "Front" })).toEqual({ name: "Front" });
+    for (const [name, schema] of Object.entries(v)) {
+      if (!name.startsWith("update") || !(schema instanceof Object) || !("safeParse" in schema)) continue;
+      const r = (schema as { safeParse: (x: unknown) => { success: boolean; data?: unknown } }).safeParse({});
+      if (r.success) expect(r.data, name).toEqual({});
+    }
+  });
+});

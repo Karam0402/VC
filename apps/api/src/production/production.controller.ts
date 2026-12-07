@@ -98,6 +98,25 @@ export class ProductionController {
     };
   }
 
+  /** Products and sizes for the recipe and production pickers, with whether each already has a recipe. */
+  @Get("products")
+  async products(@Query("q") q?: string) {
+    const rows = await this.prisma.product.findMany({
+      where: { deletedAt: null, ...(q?.trim() ? { name: { contains: q.trim(), mode: "insensitive" } } : {}) },
+      select: { id: true, name: true, catalogType: true, variants: { where: { deletedAt: null }, select: { id: true, name: true, sellingPrice: true, trackStock: true }, orderBy: { displayOrder: "asc" } }, recipes: { where: { isActive: true }, select: { id: true, productVariantId: true } } },
+      orderBy: { name: "asc" },
+      take: 300,
+    });
+    return {
+      data: rows.map((p) => ({
+        id: p.id,
+        name: p.name,
+        catalogType: p.catalogType,
+        variants: p.variants.map((v) => ({ id: v.id, name: v.name, price: v.sellingPrice.toFixed(2), trackStock: v.trackStock, recipeId: p.recipes.find((r) => r.productVariantId === v.id)?.id ?? p.recipes.find((r) => !r.productVariantId)?.id ?? null })),
+      })),
+    };
+  }
+
   @Get("recipes")
   async recipes(@Query("productId") productId?: string, @Query("all") all?: string) {
     const rows = await this.prisma.productRecipe.findMany({ where: { ...(productId ? { productId } : {}), ...(all === "true" ? {} : { isActive: true }) }, include: recipeInclude, orderBy: [{ product: { name: "asc" } }, { version: "desc" }] });

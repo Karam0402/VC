@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { moneyString, pagination, timeOfDay } from "./common";
+import { moneyString, pagination, timeOfDay, patchOf } from "./common";
 
 const slug = z
   .string()
@@ -29,7 +29,7 @@ export const createCategorySchema = z.object({
   showOnHome: z.boolean().default(false),
 });
 
-export const updateCategorySchema = createCategorySchema.partial();
+export const updateCategorySchema = patchOf(createCategorySchema);
 
 export const reorderSchema = z.object({
   /** Ids in the desired order. */
@@ -81,7 +81,7 @@ export const addonSchema = z.object({
   displayOrder: z.number().int().min(0).optional(),
 });
 
-export const updateAddonSchema = addonSchema.partial();
+export const updateAddonSchema = patchOf(addonSchema);
 
 export const imageSchema = z.object({
   url: httpsUrl,
@@ -133,8 +133,8 @@ export const createProductSchema = z
   })
   .refine((p) => p.variants.filter((v) => v.isDefault).length <= 1, { message: "Only one default variant", path: ["variants"] });
 
-export const updateProductSchema = z
-  .object({
+export const updateProductSchema = patchOf(
+  z.object({
     categoryId: productFields.categoryId,
     taxRateId: z.uuid().nullable(),
     name: productFields.name,
@@ -157,8 +157,8 @@ export const updateProductSchema = z
     displayOrder: z.number().int().min(0),
     metaTitle: z.string().trim().max(70).nullable(),
     metaDescription: z.string().trim().max(160).nullable(),
-  })
-  .partial();
+  }),
+);
 
 export const toggleSchema = z.object({ isActive: z.boolean() });
 
@@ -217,7 +217,7 @@ export const cakeOptionSchema = z.object({
   displayOrder: z.number().int().min(0).optional(),
 });
 
-export const updateCakeOptionSchema = cakeOptionSchema.omit({ type: true }).partial();
+export const updateCakeOptionSchema = patchOf(cakeOptionSchema.omit({ type: true }));
 
 export const bannerSchema = z
   .object({

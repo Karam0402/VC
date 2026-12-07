@@ -92,6 +92,12 @@ export class HttpClient {
     return this.accessToken !== null;
   }
 
+  /** A current access token for a realtime (Socket.IO) handshake, refreshed first if there is none. */
+  async realtimeToken(): Promise<string | null> {
+    if (!this.accessToken) await this.refresh();
+    return this.accessToken;
+  }
+
   onAuthChange(listener: (signedIn: boolean) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

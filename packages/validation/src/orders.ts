@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { moneyString, pagination, timeOfDay } from "./common";
+import { moneyString, pagination, timeOfDay, patchOf } from "./common";
 
 const couponCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "Enter a valid coupon code");
 
@@ -117,7 +117,7 @@ const couponChecks = <T extends z.ZodType<{ discountType?: string; discountValue
     .refine((v) => v.scope !== "CATEGORY" || (v.categoryIds?.length ?? 0) > 0, { path: ["categoryIds"], message: "Pick at least one category" });
 
 export const couponSchema = couponChecks(z.object(couponFields));
-export const updateCouponSchema = couponChecks(z.object(couponFields).partial());
+export const updateCouponSchema = couponChecks(patchOf(z.object(couponFields)));
 
 export const deliveryRuleSchema = z.object({
   maxDistanceKm: z.number().positive().max(100),

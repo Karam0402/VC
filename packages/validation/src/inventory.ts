@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gstin, indianMobile, moneyString, pagination, quantityString } from "./common";
+import { gstin, indianMobile, moneyString, pagination, quantityString, patchOf } from "./common";
 
 const isoDate = z.iso.date();
 const positiveQty = quantityString.refine((v) => Number(v) > 0, "Must be more than 0");
@@ -36,7 +36,7 @@ export const inventoryItemSchema = z.object({
   containsEgg: z.boolean().default(false),
   storageNotes: optionalText(300),
 });
-export const updateInventoryItemSchema = inventoryItemSchema.omit({ kind: true }).partial().extend({ isActive: z.boolean().optional() });
+export const updateInventoryItemSchema = patchOf(inventoryItemSchema.omit({ kind: true })).extend({ isActive: z.boolean().optional() });
 
 export const inventoryQuerySchema = pagination.extend({
   kind: z.enum(["FINISHED_PRODUCT", "RAW_MATERIAL", "PACKAGING"]).optional(),
@@ -107,7 +107,7 @@ export const supplierSchema = z.object({
   openingBalance: moneyString.default("0"),
   notes: optionalText(500),
 });
-export const updateSupplierSchema = supplierSchema.partial().extend({ isActive: z.boolean().optional() });
+export const updateSupplierSchema = patchOf(supplierSchema).extend({ isActive: z.boolean().optional() });
 
 // -------------------------------------------------------- purchase orders
 
@@ -124,7 +124,7 @@ export const purchaseOrderSchema = z.object({
   notes: optionalText(500),
   items: z.array(poLine).min(1).max(100),
 });
-export const updatePurchaseOrderSchema = purchaseOrderSchema.omit({ supplierId: true }).partial();
+export const updatePurchaseOrderSchema = patchOf(purchaseOrderSchema.omit({ supplierId: true }));
 
 export const purchaseQuerySchema = pagination.extend({
   status: z.string().max(30).optional(),

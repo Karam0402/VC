@@ -15,6 +15,7 @@ import type {
 } from "@erp/validation";
 import { createAdminApi } from "./admin";
 import { createPosApi } from "./pos";
+import { createOperationsApi } from "./operations";
 import { HttpClient, type ClientOptions } from "./client";
 import type {
   Address,
@@ -198,6 +199,7 @@ export function createApi(options: ClientOptions & { cartTokenStore?: CartTokenS
     /** Staff/admin endpoints (apps/web/admin). */
     admin: createAdminApi(http),
     pos: createPosApi(http),
+    ...createOperationsApi(http),
 
     notifications: {
       list: (page = 1) => get<{ data: AppNotification[]; meta: Paged<unknown>["meta"] & { unread: number } }>("/me/notifications", { page }),

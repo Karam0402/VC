@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { email, indianMobile, pincode } from "./common";
+import { email, indianMobile, pincode, patchOf } from "./common";
 
 const isoDate = z.iso.date();
 
@@ -29,7 +29,7 @@ export const addressSchema = z.object({
   isDefault: z.boolean().default(false),
 });
 
-export const updateAddressSchema = addressSchema.partial();
+export const updateAddressSchema = patchOf(addressSchema);
 
 export const createRoleSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{2,47}$/, "Use letters, digits and underscores"),

@@ -62,6 +62,13 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("stock items and adjustments", () => {
+  it("changes only the fields an edit sends", async () => {
+    const butter = await rawItem({ reorderLevel: "5", isPerishable: true, nearExpiryHours: 48, containsEgg: true });
+    const r = await t.http.patch(`/api/v1/inventory/items/${butter.id}`).set(bearer(keeper.accessToken)).send({ name: "Renamed butter" }).expect(200);
+    expect(r.body.data).toMatchObject({ name: "Renamed butter", reorderLevel: "5", isPerishable: true, nearExpiryHours: 48 });
+    expect(r.body.data.ingredient.containsEgg).toBe(true);
+  });
+
   it("adds raw materials, takes opening stock into dated batches and flags low stock", async () => {
     const butter = await rawItem();
     await t.http.post("/api/v1/inventory/items").set(bearer(keeper.accessToken)).send({ kind: "RAW_MATERIAL", name: "Copy", sku: butter.sku, unit: "GRAM" }).expect(409);

@@ -17,6 +17,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   if (path === "/pos" || path.startsWith("/pos/"))
     return <PosShell>{children}</PosShell>;
+  // Kitchen screens run full-screen on a wall or counter display.
+  if (path === "/kitchen") return <>{children}</>;
 
   const items = NAV.filter((n) => allowed(n, perms));
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));

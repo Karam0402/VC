@@ -60,3 +60,15 @@ export const dateRange = z
     to: z.coerce.date(),
   })
   .refine((r) => r.from <= r.to, { message: "'from' must be before 'to'", path: ["from"] });
+
+type NoDefaults<T extends z.ZodRawShape> = { [K in keyof T]: T[K] extends z.ZodDefault<infer I> ? I : T[K] };
+
+/**
+ * The "edit" form of an object schema: every field optional and no defaults filled in.
+ * (zod's own .partial() still applies .default() values, which would reset fields a PATCH didn't mention.)
+ */
+export function patchOf<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const shape: Record<string, z.ZodType> = {};
+  for (const [k, v] of Object.entries(schema.shape)) shape[k] = v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : (v as z.ZodType);
+  return z.object(shape as unknown as NoDefaults<T>).partial();
+}

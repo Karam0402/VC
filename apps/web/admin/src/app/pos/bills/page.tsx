@@ -289,6 +289,7 @@ function ReturnForm({ sale, needsPin, onDone, onBack }: { sale: PosSale; needsPi
   const [qty, setQty] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<PosPaymentMethod>(sale.payments[0]?.method ?? "CASH");
   const [reason, setReason] = useState("");
+  const [restock, setRestock] = useState(false);
   const [pin, setPin] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const items = Object.entries(qty)
@@ -300,6 +301,7 @@ function ReturnForm({ sale, needsPin, onDone, onBack }: { sale: PosSale; needsPi
         items,
         method,
         reason,
+        restock,
         ...(pin ? { approverPin: pin } : {}),
       }),
     onSuccess: (r) => onDone(r.sale),
@@ -359,6 +361,13 @@ function ReturnForm({ sale, needsPin, onDone, onBack }: { sale: PosSale; needsPi
         </div>
       </fieldset>
       <Field id="return-reason" label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
+        <span>
+          Put the items back on the shelf
+          <span className="block text-xs text-stone-500">Only for sealed, unspoilt goods. Leave unticked for food that can&apos;t be resold.</span>
+        </span>
+      </label>
       {needsPin ? <PinField value={pin} onChange={setPin} error={errors.approverPin} /> : null}
       <FormError message={errors._ ?? errors.items ?? errors.method} />
       <div className="flex gap-2">

@@ -368,6 +368,14 @@ export class InventoryController {
 
   // ------------------------------------------------------------ transfers
 
+  /** Branches stock can be sent to (names only). */
+  @Get("branches")
+  async branches(@CurrentUser() auth: AuthContext) {
+    const mine = await branchFor(this.prisma, auth);
+    const rows = await this.prisma.branch.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } });
+    return { data: rows.map((b) => ({ ...b, current: b.id === mine })) };
+  }
+
   @Get("transfers")
   async transfers(@CurrentUser() auth: AuthContext) {
     const branchId = await branchFor(this.prisma, auth);

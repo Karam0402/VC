@@ -269,52 +269,56 @@ All routes need a staff account with `pos.access`. "PIN" means the cashier eithe
 
 ## 11. Kitchen Display (`/kds`)
 
+Tickets are created automatically: one per station (food kitchen, bakery, drinks) for an online order once the store confirms it (`W<number>`), and for a counter bill when it is paid (`C<number>`). Items that are ready on the shelf (sizes that track stock) skip the kitchen. Cancelling the order or bill cancels its tickets.
+
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | /kds/tickets?station=FOOD_KITCHEN&status=QUEUED,IN_PROGRESS | Staff:kitchen.view | Queue sorted by priority then due time |
-| POST | /kds/tickets/:id/status | Staff:kitchen.update | `{ status }` (QUEUED → IN_PROGRESS → READY → SERVED) |
-| POST | /kds/tickets/:id/assign | Staff:kitchen.update | `{ staffId }` |
-| POST | /kds/tickets/:id/priority | Staff:orders.update_status | `{ priority }` |
-| WS | namespace `/kds`, room `branch:<id>:station:<station>` | Staff:kitchen.view | Events `ticket.created`, `ticket.updated` |
+| GET | /kds/tickets?station=FOOD_KITCHEN\|BAKERY\|BEVERAGE&view=active\|done | Staff:kitchen.view | Active: waiting, cooking and ready tickets, rush first then by due time; scheduled orders appear 2 hours before they are due (`meta.scheduledLater` counts the rest). Done: handed over or cancelled in the last 2 hours |
+| POST | /kds/tickets/:id/start, /ready, /served, /recall | Staff:kitchen.update | Move a ticket on (409 `TICKET_STATE` if someone else already did). Starting an online order's ticket moves the order to "Being prepared"; when every station is ready the order becomes "Ready" |
+| POST | /kds/items/:id/toggle | Staff:kitchen.update | Tick one dish off a long ticket |
+| WS | namespace `/kds`, path `/api/v1/realtime`, room `branch:<id>` | Staff:kitchen.view | Handshake `auth: { token, branchId? }`. Server sends `ready`, or `denied` and disconnects. Event `tickets.changed { reason, at }`: screens refetch |
 
 ## 12. Inventory and purchasing (`/inventory`, `/purchases`)
 
-| Method | Path | Access |
-|---|---|---|
-| GET / POST / PATCH / DELETE | /inventory/items[/:id] | Staff:inventory.view / inventory.adjust (finished goods, raw materials, packaging) |
-| GET / POST / PATCH | /inventory/ingredients[/:id] | Staff:inventory.view / recipes.manage |
-| GET | /inventory/stock | Staff:inventory.view (balances, `?lowStock=true&kind=`) |
-| GET | /inventory/items/:id/movements | Staff:inventory.view (stock card / ledger) |
-| GET | /inventory/batches | Staff:inventory.view (`?expiringWithinHours=24&expired=true`) |
-| POST | /inventory/adjustments | Staff:inventory.adjust + Idempotency-Key `{ inventoryItemId, batchId?, quantity (signed), reason }` |
-| POST | /inventory/wastage | Staff:inventory.wastage `{ inventoryItemId, batchId?, quantity, reason, notes }` |
-| GET / POST | /inventory/transfers | Staff:inventory.transfer |
-| POST | /inventory/transfers/:id/dispatch, /receive | Staff:inventory.transfer |
-| GET / POST / PATCH / DELETE | /purchases/suppliers[/:id] | Staff:suppliers.manage |
-| GET | /purchases/suppliers/:id/ledger | Staff:purchases.view (invoices, payments, outstanding balance) |
-| GET / POST / PATCH | /purchases/orders[/:id] | Staff:purchases.view / purchases.manage |
-| POST | /purchases/orders/:id/send, /cancel | Staff:purchases.manage |
-| POST | /purchases/grns | Staff:purchases.manage (draft GRN, optionally from PO) |
-| POST | /purchases/grns/:id/post | Staff:purchases.manage + Idempotency-Key (creates batches + stock movements) |
-| GET / POST | /purchases/invoices | Staff:purchases.view / purchases.manage |
-| POST | /purchases/payments | Staff:suppliers.payments `{ supplierId, amount, method, reference, allocations: [{ invoiceId, amount }] }` |
+Quantities are decimal strings in the item's unit; money is rupees with 2 decimals (costs 4). Every stock change goes through the ledger (`stock_movements`) inside the same transaction as the business action, locks the balance row, never goes below zero, and is idempotent per reference.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | /inventory/items?kind=&low=true&q=&active= | Staff:inventory.view | On hand, usable (not expired or on hold), reorder level, average cost, value, near-expiry and expired amounts; `meta.lowCount`, `nearExpiryCount`, `stockValue` |
+| GET | /inventory/items/:id | Staff:inventory.view | Item with open batches and the last 50 ledger lines |
+| POST / PATCH | /inventory/items[/:id] | Staff:inventory.adjust | Raw materials and packaging (`kind`, `unit`, reorder level, perishable, shelf life, ingredient details). Finished goods are created from product sizes that track stock (409 `MANAGED_BY_PRODUCT` for their name/SKU/unit) |
+| GET | /inventory/movements?itemId=&type=&from=&to= | Staff:inventory.view | Ledger across items |
+| POST | /inventory/adjustments | Staff:inventory.adjust | `{ inventoryItemId, direction: IN\|OUT, quantity, reason, opening?, unitCost?, batch?: { expiresAt, manufacturedAt, batchNumber } }` |
+| POST | /inventory/counts | Staff:inventory.adjust | `{ inventoryItemId, countedQuantity, reason }`: posts the difference |
+| POST | /inventory/wastage | Staff:inventory.wastage | `{ inventoryItemId, quantity, reason, notes?, batchId? }`; costed at batch or average cost |
+| GET | /inventory/expiring?withinHours=48 | Staff:inventory.view | Batches expiring soon or expired, with value |
+| POST | /inventory/batches/:id/write-off | Staff:inventory.wastage | Expired or on-hold batch only (422 `NOT_EXPIRED`) |
+| GET | /inventory/branches | Staff:inventory.view | Branch names for transfers |
+| GET / POST | /inventory/transfers | Staff:inventory.view / inventory.transfer | `{ toBranchId, items: [{ inventoryItemId, quantity }] }` saved as a draft |
+| POST | /inventory/transfers/:id/dispatch, /cancel | Staff:inventory.transfer | Dispatch takes stock out (oldest expiry first); cancelling an in-transit transfer puts it back |
+| POST | /inventory/transfers/:id/receive | Staff:inventory.transfer, as the receiving branch (`X-Branch-Id`) | `{ items: [{ inventoryItemId, receivedQuantity }] }`; keeps the earliest expiry and the sending cost |
+| GET / POST / PATCH | /purchases/suppliers[/:id] | Staff:purchases.view / suppliers.manage | Supplier with outstanding = opening balance + bills − payments; detail has bills and payments |
+| GET / POST / PATCH | /purchases/orders[/:id] | Staff:purchases.view / purchases.manage | `PO/<branch>/<FY>/…`, lines with GST rate; edit while draft |
+| POST | /purchases/orders/:id/send, /cancel | Staff:purchases.manage | |
+| GET / POST | /purchases/receipts | Staff:purchases.view / purchases.manage | Goods received (`GRN/…`), optionally against a PO (never more than still to receive). Accepted quantity goes into stock as a batch with expiry and cost; updates average and last purchase price; PO becomes part or fully received |
+| GET / POST | /purchases/invoices?status=OPEN | Staff:purchases.view / purchases.manage | Supplier bills; due date from payment terms; 409 `INVOICE_EXISTS`; `meta.outstanding` |
+| GET / POST | /purchases/payments | Staff:purchases.view / suppliers.payments | `{ supplierId, amount, method, reference, paidAt, allocations? }`; without allocations it settles the oldest unpaid bills first |
 
 ## 13. Production (`/production`)
 
-| Method | Path | Access |
-|---|---|---|
-| GET / POST / PATCH | /production/recipes[/:id] | Staff:production.view / recipes.manage (new version on edit) |
-| POST | /production/recipes/:id/approve | Staff:recipes.manage |
-| GET | /production/recipes/:id/cost | Staff:production.view (current ingredient cost per unit) |
-| GET / POST / PATCH | /production/orders[/:id] | Staff:production.view / production.manage |
-| GET | /production/orders/:id/requirements | Staff:production.view (ingredients needed vs on hand) |
-| POST | /production/orders/:id/start | Staff:production.manage or production.record_usage |
-| POST | /production/orders/:id/usage | Staff:production.record_usage `{ lines: [{ inventoryItemId, actualQuantity }] }` |
-| POST | /production/orders/:id/complete | Staff:production.manage + Idempotency-Key `{ lines: [{ itemId, producedQuantity, rejectedQuantity }] }` |
-| POST | /production/orders/:id/quality-check | Staff:production.quality_check `{ passed, notes }` |
-| POST | /production/orders/:id/ready | Staff:production.manage |
-| POST | /production/wastage | Staff:production.record_usage |
-| GET | /production/board?date= | Staff:production.view (bakery queue incl. custom cake orders due) |
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | /production/products?q= | Staff:production.view | Products and sizes with their active recipe, for pickers |
+| GET | /production/recipes?productId=&all=true | Staff:production.view | Active recipes with cost per batch and per piece at current ingredient cost, and margin |
+| GET | /production/recipes/:id | Staff:production.view | Recipe with all versions |
+| POST | /production/recipes | Staff:recipes.manage | `{ productId, productVariantId?, name, yieldQuantity, yieldUnit, ingredients: [{ inventoryItemId, quantity, wastagePercent }] }`; saving again makes the next version and retires the old one |
+| GET | /production/orders?date=&status=OPEN | Staff:production.view | Orders with what each needs from the stores against what is usable now (shortfalls flagged) |
+| POST | /production/orders | Staff:production.manage | `PRD/…`, `{ scheduledDate, priority, items: [{ variantId, plannedQuantity, orderItemId? }] }`; locks the recipe version |
+| POST | /production/orders/:id/start | Staff:production.record_usage or production.manage | |
+| POST | /production/orders/:id/complete | Staff:production.record_usage or production.manage | `{ items: [{ itemId, producedQuantity, rejectedQuantity, usage?: [{ inventoryItemId, actualQuantity }] }] }`. One transaction: ingredients out (oldest expiry first; 422 `INSUFFICIENT_STOCK`), standard vs actual usage stored, good output into stock as a dated batch at real cost, rejects booked as wastage |
+| POST | /production/orders/:id/quality-check | Staff:production.quality_check | `{ passed, notes }`: pass → ready for sale; fail → the batch is put on hold and written off |
+| POST | /production/orders/:id/cancel | Staff:production.manage | |
+| GET | /production/plan?date= | Staff:production.view | Customer bakery order lines due that day not yet planned, and shelf items below their reorder level with a suggested quantity |
 
 ## 14. Staff (`/staff`)
 
@@ -377,7 +381,7 @@ Every sales report separates **gross sales, discounts, taxes (CGST/SGST/IGST), r
 |---|---|---|
 | `/customer` room `order:<id>` | `order.status` | `{ orderId, status, at, etaMinutes? }` |
 | `/staff` room `branch:<id>:orders` | `order.created`, `order.updated` | order summary |
-| `/kds` room `branch:<id>:station:<station>` | `ticket.created`, `ticket.updated` | ticket |
+| `/kds` (path `/api/v1/realtime`) room `branch:<id>` | `tickets.changed` | `{ reason, at }`; screens refetch their station |
 | `/staff` room `user:<id>` | `notification` | notification |
 
 Sockets authenticate with the access token in the handshake (`auth.token`) and are re-authorised on token refresh.
