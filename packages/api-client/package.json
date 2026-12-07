@@ -1,0 +1,26 @@
+{
+  "name": "@erp/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed fetch client for the ERP API, shared by the customer website, admin dashboard and mobile app",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@erp/shared-types": "workspace:*",
+    "@erp/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "@erp/config": "workspace:*",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

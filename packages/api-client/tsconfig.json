@@ -1,0 +1,10 @@
+{
+  "extends": "@erp/config/tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM"],
+    "noEmit": true
+  },
+  "include": ["src", "tests"]
+}

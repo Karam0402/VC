@@ -133,6 +133,28 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/api-client:
+    dependencies:
+      '@erp/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      '@erp/validation':
+        specifier: workspace:*
+        version: link:../validation
+    devDependencies:
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../config
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/config: {}
 
   packages/database:
