@@ -1,0 +1,10 @@
+packages:
+  - "apps/api"
+  - "apps/web/*"
+  - "apps/mobile/*"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - "prisma"
+  - "esbuild"

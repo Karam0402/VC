@@ -1,0 +1,56 @@
+# Food & Bakery ERP
+
+Omnichannel business management system for a food and bakery business in India: physical shop POS, online food and bakery ordering, home delivery, pickup, custom cakes, bakery production, kitchen display, inventory and purchasing, staff and reports. One backend and one database serve the customer web app, the Android/iOS app and the admin/staff dashboard.
+
+**Status:** Phase 1 of 11 (architecture and database design). See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Architecture](docs/architecture/ARCHITECTURE.md) | System context, decisions, module map, critical flows, security, deployment |
+| [ER diagrams](docs/database/ER-DIAGRAM.md) | Entity relationship diagrams per domain |
+| [Schema reference](docs/database/SCHEMA.md) | Conventions, table catalogue, integrity rules, transactions, indexes |
+| [API specification](docs/api/API-SPEC.md) | REST contract for every module, permissions, errors, idempotency, real-time events |
+| [Roadmap](docs/ROADMAP.md) | Phases 1 to 11 and what the business needs to arrange |
+| [Local setup](docs/setup/SETUP.md) | Install, database, seed, tests |
+| [Phase 1 report](docs/PHASE-1-REPORT.md) | What was delivered, test results, what is pending |
+
+## Monorepo layout
+
+```
+apps/
+  api/                     NestJS REST API (Phase 2+)
+    src/{auth,users,products,categories,orders,payments,inventory,
+         production,pos,staff,reports,notifications,settings,common}
+  web/
+    customer/              Next.js customer storefront (Phase 4+)
+    admin/                 Next.js admin + staff + POS + KDS (Phase 6+)
+  mobile/
+    customer-app/          Expo app for Android and iOS (Phase 4+)
+packages/
+  database/                Prisma schema, migrations, seed, client, stock ledger
+  shared-types/            Permissions and roles, order state machine, money and GST maths
+  validation/              zod schemas shared by API and apps
+  ui/                      Design tokens (orange / cream / chocolate)
+  config/                  Shared TypeScript config
+infrastructure/
+  docker/                  Local Postgres 16 + Redis 7
+  deployment/              Production deployment plan
+docs/
+  architecture/  api/  database/  setup/
+```
+
+## Quick start
+
+```bash
+pnpm install
+pnpm infra:up                                   # Postgres + Redis in Docker
+cp .env.example .env && cp .env.example packages/database/.env
+pnpm db:generate && pnpm db:deploy && pnpm db:seed
+pnpm typecheck && pnpm test
+```
+
+## Stack
+
+Next.js 16 · React Native (Expo SDK 58) · NestJS 12 · PostgreSQL 16 · Prisma 7 · Redis 7 · TypeScript 5.9 · Tailwind CSS 4 · Razorpay · Firebase Cloud Messaging · WhatsApp Business Cloud API · Cloudinary or S3 · Google Maps Platform
