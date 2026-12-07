@@ -35,6 +35,18 @@ import { HealthController } from "./health/health.controller";
 import { RolesController } from "./roles/roles.controller";
 import { MeController } from "./users/me.controller";
 import { MeExtrasController } from "./users/me-extras.controller";
+import { AdminCouponsController, AdminOrdersController, AdminStoreController, MyNotificationsController, PaymentWebhookController } from "./commerce/admin.controllers";
+import { CartService } from "./commerce/cart.service";
+import { CheckoutService } from "./commerce/checkout.service";
+import { CartController, OrdersController, StoreController } from "./commerce/commerce.controllers";
+import { CouponService } from "./commerce/coupon.service";
+import { DistanceService } from "./commerce/distance.service";
+import { InvoiceService } from "./commerce/invoice.service";
+import { OrdersService } from "./commerce/orders.service";
+import { PAYMENT_GATEWAY, RazorpayGateway } from "./commerce/payment-gateway";
+import { PricingService } from "./commerce/pricing.service";
+import { StoreService } from "./commerce/store.service";
+import { NotificationService } from "./notifications/notification.service";
 
 /** Shared infrastructure available to every feature module. */
 @Global()
@@ -76,6 +88,7 @@ export class AppModule {
                 "req.body.code",
                 "req.body.refreshToken",
                 "req.body.idToken",
+                "req.body.razorpaySignature",
               ],
               censor: "[redacted]",
             },
@@ -108,6 +121,14 @@ export class AppModule {
         ProductReviewsController,
         AdminReviewsController,
         UploadsController,
+        StoreController,
+        CartController,
+        OrdersController,
+        AdminOrdersController,
+        AdminCouponsController,
+        AdminStoreController,
+        PaymentWebhookController,
+        MyNotificationsController,
       ],
       providers: [
         AuthStateService,
@@ -118,6 +139,16 @@ export class AppModule {
         CatalogCacheService,
         MediaService,
         ProductsService,
+        DistanceService,
+        StoreService,
+        PricingService,
+        CouponService,
+        CartService,
+        CheckoutService,
+        OrdersService,
+        InvoiceService,
+        NotificationService,
+        { provide: PAYMENT_GATEWAY, useClass: RazorpayGateway },
         { provide: SMS_PROVIDER, useClass: ConsoleSmsProvider },
         { provide: MAIL_PROVIDER, useClass: ConsoleMailProvider },
         { provide: GOOGLE_VERIFIER, useClass: GoogleIdTokenVerifier },

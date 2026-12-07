@@ -41,6 +41,23 @@ export const envSchema = z.object({
   MEDIA_FOLDER_PREFIX: z.string().regex(/^[a-z0-9-]+$/).default("erp"),
   DEFAULT_BRANCH_CODE: z.string().default("MAIN"), // branch used by public catalogue reads
 
+  // Payments. Without these keys online payment is switched off and only cash on delivery works.
+  RAZORPAY_KEY_ID: z.string().optional(), // public, sent to the apps to open the checkout
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  PENDING_PAYMENT_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(20),
+
+  // Maps: road distance and geocoding. Without a key, straight-line distance from saved coordinates is used.
+  GOOGLE_MAPS_SERVER_KEY: z.string().optional(),
+
+  // Notifications. Without these, messages are recorded and logged but not sent.
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(), // base64 of the service account JSON
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_ORDER_TEMPLATE: z.string().default("order_update"), // approved template with {{1}} order no, {{2}} status
+
+  /** Background jobs (expire unpaid orders). Off in tests, which call the jobs directly. */
+  JOBS_ENABLED: bool.default(true),
   RATE_LIMIT_ENABLED: bool.default(true),
   SWAGGER_ENABLED: bool.default(true),
 });
@@ -59,6 +76,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error("Console SMS/mail providers log OTPs and reset links and are not allowed in production");
     }
     if (env.CORS_ORIGINS.length === 0) throw new Error("CORS_ORIGINS must be set in production");
+    if (env.RAZORPAY_KEY_ID && (!env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET)) {
+      throw new Error("RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required when RAZORPAY_KEY_ID is set");
+    }
   }
   return env;
 }

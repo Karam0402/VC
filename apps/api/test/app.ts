@@ -11,6 +11,28 @@ import { ConsoleSmsProvider, SMS_PROVIDER } from "../src/auth/providers/sms.prov
 import { GOOGLE_VERIFIER, type GoogleProfile, type GoogleVerifier } from "../src/auth/providers/google-verifier";
 import { PrismaService } from "../src/common/prisma.service";
 import { RedisService } from "../src/common/redis";
+import { PAYMENT_GATEWAY, RazorpayGateway, type GatewayOrder } from "../src/commerce/payment-gateway";
+import { ENV } from "../src/config/env";
+
+/** Real signature checks (same secrets as setup-env), but no calls to Razorpay's servers. */
+export class FakeRazorpay extends RazorpayGateway {
+  orders: GatewayOrder[] = [];
+  refunds: Array<{ paymentId: string; amount: number }> = [];
+  failNextCreate = false;
+  override async createOrder(amount: number): Promise<GatewayOrder> {
+    if (this.failNextCreate) {
+      this.failNextCreate = false;
+      throw new Error("Razorpay down");
+    }
+    const o = { id: `order_${randomUUID().replace(/-/g, "").slice(0, 14)}`, amount, currency: "INR" };
+    this.orders.push(o);
+    return o;
+  }
+  override async refund(paymentId: string, amount: number) {
+    this.refunds.push({ paymentId, amount });
+    return { id: `rfnd_${randomUUID().replace(/-/g, "").slice(0, 14)}`, status: "processed" };
+  }
+}
 
 /** Accepts tokens of the form "google-test:<sub>:<email>:<verified>". */
 export class FakeGoogleVerifier implements GoogleVerifier {
@@ -26,6 +48,7 @@ export interface TestApp {
   http: ReturnType<typeof request>;
   sms: ConsoleSmsProvider;
   mail: ConsoleMailProvider;
+  razorpay: FakeRazorpay;
   prisma: PrismaService;
   redis: RedisService;
   close(): Promise<void>;
@@ -45,8 +68,10 @@ export async function createTestApp(opts: { env?: Record<string, string>; contro
     .useValue(mail)
     .overrideProvider(GOOGLE_VERIFIER)
     .useValue(new FakeGoogleVerifier())
+    .overrideProvider(PAYMENT_GATEWAY)
+    .useFactory({ factory: (e: never) => new FakeRazorpay(e), inject: [ENV] })
     .compile();
-  const app = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication({ logger: false, rawBody: true });
   configureApp(app, env);
   await app.init();
   return {
@@ -54,6 +79,7 @@ export async function createTestApp(opts: { env?: Record<string, string>; contro
     http: request(app.getHttpServer()),
     sms,
     mail,
+    razorpay: app.get(PAYMENT_GATEWAY) as FakeRazorpay,
     prisma: app.get(PrismaService),
     redis: app.get(RedisService),
     close: () => app.close(),
