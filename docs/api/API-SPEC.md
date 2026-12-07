@@ -2,7 +2,7 @@
 
 Base URL: `https://api.<domain>/api/v1` (local: `http://localhost:4000/api/v1`). Every client (customer web, mobile app, admin/staff dashboard, POS, KDS) uses this one API.
 
-This document is the contract for Phases 2 to 9. From Phase 2 the API also serves a generated OpenAPI 3.1 document at `/api/docs` (Swagger UI) and `/api/docs-json`; that generated spec must match this one.
+This document is the contract for Phases 2 to 9. **Implemented so far (Phase 2):** §2 Auth (except POS PIN login), §3 `/me` profile and addresses, roles and permissions from §14, and §18 health. From Phase 2 the API also serves a generated OpenAPI 3.1 document at `/api/docs` (Swagger UI) and `/api/docs-json`; that generated spec must match this one.
 
 ## 1. Conventions
 
@@ -80,7 +80,7 @@ Filtering and sorting: `?q=cake&status=PLACED,ACCEPTED&from=2026-12-01&to=2026-1
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| POST | /auth/otp/request | Public | Send 6 digit OTP to phone `{ phone, purpose }` |
+| POST | /auth/otp/request | Public | Send 6 digit OTP to phone `{ phone, purpose: LOGIN \| VERIFY_PHONE \| RESET_PASSWORD }` |
 | POST | /auth/otp/verify | Public | Verify OTP; logs in or registers `{ phone, code, fullName?, referralCode? }` → tokens |
 | POST | /auth/register | Public | Email registration `{ fullName, email, phone, password, referralCode? }` (phone verified via OTP before checkout) |
 | POST | /auth/login | Public | Email + password → tokens |
@@ -88,10 +88,11 @@ Filtering and sorting: `?q=cake&status=PLACED,ACCEPTED&from=2026-12-01&to=2026-1
 | POST | /auth/refresh | Public (refresh token) | Rotate refresh token, new access token |
 | POST | /auth/logout | Signed in | Revoke current session |
 | POST | /auth/logout-all | Signed in | Revoke all sessions |
-| POST | /auth/password/forgot | Public | Email reset link or phone OTP |
-| POST | /auth/password/reset | Public | `{ token, newPassword }` |
+| POST | /auth/password/forgot | Public | `{ email }` → emailed reset link (always 202, never reveals whether the email exists) |
+| POST | /auth/password/reset | Public | `{ token, newPassword }` or `{ phone, code, newPassword }` (RESET_PASSWORD OTP); signs out every device |
 | POST | /auth/password/change | Signed in | `{ currentPassword, newPassword }` |
-| POST | /auth/staff/pin-login | Public (terminal) | POS quick switch `{ employeeCode, pin, terminalId }` |
+| POST | /auth/phone/verify | Signed in | Verify / change the account's mobile number with a `VERIFY_PHONE` OTP `{ phone, code }` |
+| POST | /auth/staff/pin-login | Public (terminal) | POS quick switch `{ employeeCode, pin, terminalId }` (Phase 7) |
 | GET | /auth/me | Signed in | Profile, roles, effective permissions, branches |
 
 Token response:
@@ -302,7 +303,7 @@ Guests get a cart via `X-Cart-Token`; it merges into the user cart on login.
 |---|---|---|
 | GET / POST / PATCH | /staff[/:id] | Staff:staff.view / staff.manage (create user + profile, set PIN) |
 | POST | /staff/:id/deactivate | Staff:staff.manage (revokes sessions) |
-| PUT | /staff/:id/roles | Staff:roles.manage `{ roles: [{ roleId, branchId? }] }` |
+| PUT | /users/:id/roles | Staff:roles.manage `{ roles: [{ roleId, branchId? }] }` (only an owner can grant or remove OWNER; the last owner cannot be removed) |
 | GET / POST / PATCH / DELETE | /roles[/:id] | Staff:roles.manage (custom roles) |
 | PUT | /roles/:id/permissions | Staff:roles.manage |
 | GET | /permissions | Staff:roles.manage |

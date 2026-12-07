@@ -2,7 +2,7 @@
 
 Omnichannel business management system for a food and bakery business in India: physical shop POS, online food and bakery ordering, home delivery, pickup, custom cakes, bakery production, kitchen display, inventory and purchasing, staff and reports. One backend and one database serve the customer web app, the Android/iOS app and the admin/staff dashboard.
 
-**Status:** Phase 1 of 11 (architecture and database design). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** Phases 1 (architecture and database) and 2 (authentication, roles, API foundation) of 11 are done. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -14,13 +14,14 @@ Omnichannel business management system for a food and bakery business in India: 
 | [API specification](docs/api/API-SPEC.md) | REST contract for every module, permissions, errors, idempotency, real-time events |
 | [Roadmap](docs/ROADMAP.md) | Phases 1 to 11 and what the business needs to arrange |
 | [Local setup](docs/setup/SETUP.md) | Install, database, seed, tests |
-| [Phase 1 report](docs/PHASE-1-REPORT.md) | What was delivered, test results, what is pending |
+| [Phase 1 report](docs/PHASE-1-REPORT.md) | Architecture and database: delivered, tests, pending |
+| [Phase 2 report](docs/PHASE-2-REPORT.md) | Auth, roles and API foundation: delivered, tests, pending |
 
 ## Monorepo layout
 
 ```
 apps/
-  api/                     NestJS REST API (Phase 2+)
+  api/                     NestJS REST API (auth, roles, profile live; more each phase)
     src/{auth,users,products,categories,orders,payments,inventory,
          production,pos,staff,reports,notifications,settings,common}
   web/

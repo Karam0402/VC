@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0"])
+  .transform((v) => v === "true" || v === "1");
+
+const csv = z
+  .string()
+  .default("")
+  .transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean));
+
+/**
+ * Every environment variable the API reads, validated at startup. The process
+ * refuses to start with a missing or weak secret instead of failing later.
+ */
+export const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().default(4000),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+  CORS_ORIGINS: csv, // e.g. https://shop.example.com,https://admin.example.com
+  TRUST_PROXY: bool.default(false),
+
+  JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters"),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  JWT_REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  OTP_HASH_SECRET: z.string().min(32, "OTP_HASH_SECRET must be at least 32 characters"),
+  OTP_TTL_SECONDS: z.coerce.number().int().default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().default(5),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().default(30),
+  PASSWORD_RESET_URL: z.string().url().default("http://localhost:3000/reset-password"),
+  GOOGLE_OAUTH_CLIENT_IDS: csv,
+
+  // Real providers are plugged in once the business picks a DLT-registered SMS
+  // gateway and an email service (see docs/ROADMAP.md). Console is dev/test only.
+  SMS_PROVIDER: z.enum(["console"]).default("console"),
+  MAIL_PROVIDER: z.enum(["console"]).default("console"),
+
+  RATE_LIMIT_ENABLED: bool.default(true),
+  SWAGGER_ENABLED: bool.default(true),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  const env = parsed.data;
+  if (env.NODE_ENV === "production") {
+    if (env.SMS_PROVIDER === "console" || env.MAIL_PROVIDER === "console") {
+      throw new Error("Console SMS/mail providers log OTPs and reset links and are not allowed in production");
+    }
+    if (env.CORS_ORIGINS.length === 0) throw new Error("CORS_ORIGINS must be set in production");
+  }
+  return env;
+}
+
+export const ENV = Symbol("ENV");

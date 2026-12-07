@@ -1,0 +1,106 @@
+import { type DynamicModule, Global, Module } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { JwtModule } from "@nestjs/jwt";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { LoggerModule } from "nestjs-pino";
+import { randomUUID } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { AuthController } from "./auth/auth.controller";
+import { AuthService } from "./auth/auth.service";
+import { AuthStateService } from "./auth/auth-state.service";
+import { JwtAuthGuard, PermissionsGuard } from "./auth/guards";
+import { OtpService } from "./auth/otp.service";
+import { PasswordService } from "./auth/password.service";
+import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from "./auth/providers/google-verifier";
+import { ConsoleMailProvider, MAIL_PROVIDER } from "./auth/providers/mail.provider";
+import { ConsoleSmsProvider, SMS_PROVIDER } from "./auth/providers/sms.provider";
+import { TokenService } from "./auth/token.service";
+import { AllExceptionsFilter } from "./common/all-exceptions.filter";
+import { AuditService } from "./common/audit.service";
+import { DocumentNumberService } from "./common/document-number.service";
+import { IdempotencyInterceptor } from "./common/idempotency.interceptor";
+import { PrismaService } from "./common/prisma.service";
+import { RedisService } from "./common/redis";
+import { RedisThrottlerStorage } from "./common/redis-throttler.storage";
+import { ENV, type Env } from "./config/env";
+import { HealthController } from "./health/health.controller";
+import { RolesController } from "./roles/roles.controller";
+import { MeController } from "./users/me.controller";
+
+/** Shared infrastructure available to every feature module. */
+@Global()
+@Module({})
+class CoreModule {
+  static forRoot(env: Env): DynamicModule {
+    return {
+      module: CoreModule,
+      providers: [{ provide: ENV, useValue: env }, PrismaService, RedisService, AuditService, DocumentNumberService],
+      exports: [ENV, PrismaService, RedisService, AuditService, DocumentNumberService],
+    };
+  }
+}
+
+@Module({})
+export class AppModule {
+  static forRoot(env: Env): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        CoreModule.forRoot(env),
+        LoggerModule.forRoot({
+          pinoHttp: {
+            level: env.LOG_LEVEL,
+            genReqId: (req: IncomingMessage, res: ServerResponse) => {
+              const incoming = req.headers["x-request-id"];
+              const id = typeof incoming === "string" && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+              res.setHeader("X-Request-Id", id);
+              return id;
+            },
+            redact: {
+              paths: [
+                "req.headers.authorization",
+                "req.headers.cookie",
+                'res.headers["set-cookie"]',
+                "req.body.password",
+                "req.body.newPassword",
+                "req.body.currentPassword",
+                "req.body.code",
+                "req.body.refreshToken",
+                "req.body.idToken",
+              ],
+              censor: "[redacted]",
+            },
+            autoLogging: { ignore: (req) => req.url?.startsWith("/api/v1/health") ?? false },
+            transport: env.NODE_ENV === "development" ? { target: "pino-pretty", options: { singleLine: true } } : undefined,
+          },
+        }),
+        JwtModule.register({ secret: env.JWT_ACCESS_SECRET, signOptions: { algorithm: "HS256", issuer: "erp-api" }, verifyOptions: { issuer: "erp-api" } }),
+        ThrottlerModule.forRootAsync({
+          inject: [RedisService],
+          useFactory: (redis: RedisService) => ({
+            throttlers: [{ name: "default", ttl: 60_000, limit: 120 }],
+            storage: new RedisThrottlerStorage(redis),
+            skipIf: () => !env.RATE_LIMIT_ENABLED,
+          }),
+        }),
+      ],
+      controllers: [HealthController, AuthController, MeController, RolesController],
+      providers: [
+        AuthStateService,
+        PasswordService,
+        TokenService,
+        OtpService,
+        AuthService,
+        { provide: SMS_PROVIDER, useClass: ConsoleSmsProvider },
+        { provide: MAIL_PROVIDER, useClass: ConsoleMailProvider },
+        { provide: GOOGLE_VERIFIER, useClass: GoogleIdTokenVerifier },
+        // Order matters: rate limit -> authenticate -> authorise.
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: PermissionsGuard },
+        { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+      ],
+    };
+  }
+}

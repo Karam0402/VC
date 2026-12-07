@@ -1,6 +1,8 @@
 # apps/api: NestJS REST API
 
-Built in **Phase 2** (foundation) and extended module by module in Phases 3 to 9. The module folders exist now so the structure from the architecture document is visible; they contain no code yet.
+Phase 2 built the foundation (`common`, `config`, `auth`, `roles`, `users`, `health`). Each later phase adds its module folder from the table below.
+
+Run: `pnpm --filter @erp/api dev` (see `docs/setup/SETUP.md`). Tests: `pnpm --filter @erp/api test` (needs Postgres and Redis).
 
 | Folder | Module | Phase |
 |---|---|---|
@@ -11,6 +13,7 @@ Built in **Phase 2** (foundation) and extended module by module in Phases 3 to 9
 | `src/orders`, `src/payments` | Cart, pricing, checkout, Razorpay, refunds, invoices | 5 |
 | `src/pos` | POS sessions, bills, tenders, cash | 7 |
 | `src/inventory`, `src/production` | Stock ledger, purchasing, recipes, production, KDS | 8 |
+| `src/roles` | Roles, permissions, role assignment | 2 |
 | `src/staff`, `src/reports`, `src/notifications` | Staff, reports, notifications | 9 |
 | `src/settings` | Business and branch settings | 2 to 6 |
 

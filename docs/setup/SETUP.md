@@ -45,14 +45,25 @@ pnpm db:seed       # roles, permissions, categories, cake options, owner account
 
 Browse the data with `pnpm db:studio`.
 
-## 5. Run checks
+## 5. Run the API
+
+```bash
+cp .env.example apps/api/.env      # set JWT_ACCESS_SECRET and OTP_HASH_SECRET (32+ random characters each)
+pnpm --filter @erp/api dev         # http://localhost:4000/api/v1, Swagger at http://localhost:4000/api/docs
+```
+
+Sign in as the seeded owner with `POST /api/v1/auth/login` and `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD`. In development, OTP codes and password reset links are printed in the API log instead of being sent.
+
+Production build: `pnpm --filter @erp/api build && pnpm --filter @erp/api start`.
+
+## 6. Run checks
 
 ```bash
 pnpm typecheck
-pnpm test          # unit tests + database integration tests (uses TEST_DATABASE_URL)
+pnpm test          # unit, database integration and API end-to-end tests
 ```
 
-The database tests drop and rebuild the schema in `TEST_DATABASE_URL` on every run, so never point it at a database with real data.
+Tests need Postgres and Redis running (`pnpm infra:up`). The database tests rebuild `TEST_DATABASE_URL` and the API tests rebuild `API_TEST_DATABASE_URL` and empty Redis database 15 on every run, so never point them at real data.
 
 ## Changing the schema
 
