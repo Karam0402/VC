@@ -13,6 +13,7 @@ import type {
   resetPasswordSchema,
   uploadSignSchema,
 } from "@erp/validation";
+import { createAdminApi } from "./admin";
 import { HttpClient, type ClientOptions } from "./client";
 import type {
   Address,
@@ -192,6 +193,9 @@ export function createApi(options: ClientOptions & { cartTokenStore?: CartTokenS
       /** GST invoice PDF, available once the order is delivered. */
       invoice: (id: string) => http.blob(`/orders/${id}/invoice.pdf`),
     },
+
+    /** Staff/admin endpoints (apps/web/admin). */
+    admin: createAdminApi(http),
 
     notifications: {
       list: (page = 1) => get<{ data: AppNotification[]; meta: Paged<unknown>["meta"] & { unread: number } }>("/me/notifications", { page }),

@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+/* Mirrors packages/ui/src/tokens.ts. */
+@theme {
+  --color-brand-50: #fff4ec;
+  --color-brand-100: #ffe4cf;
+  --color-brand-300: #ffa567;
+  --color-brand-400: #fb8a3c;
+  --color-brand-500: #f26f1d;
+  --color-brand-600: #d95a0e;
+  --color-brand-700: #b4470d;
+  --color-cream-100: #fff8eb;
+  --color-choco-500: #7b4b2a;
+  --color-choco-700: #4e2c18;
+  --color-veg: #15803d;
+  --font-sans: Inter, "Noto Sans", system-ui, sans-serif;
+  --radius-card: 12px;
+}
+
+/* Chart roles (reference data-viz palette, validated light mode). Text never wears series colours. */
+.viz-root {
+  --surface-1: #ffffff;
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --grid: #e7e5e4;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+}
+
+@layer base {
+  html {
+    color: var(--color-stone-900);
+    background: var(--color-stone-50);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-300);
+    outline-offset: 2px;
+  }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-500 text-white hover:bg-brand-600;
+}
+@utility btn-outline {
+  @apply btn border border-stone-300 bg-white text-stone-800 hover:border-brand-400 hover:text-brand-700;
+}
+@utility btn-ghost {
+  @apply btn text-stone-700 hover:bg-stone-100;
+}
+@utility btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700;
+}
+@utility input {
+  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none placeholder:text-stone-400 focus:border-brand-400 focus:ring-2 focus:ring-brand-100;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-stone-700;
+}
+@utility card {
+  @apply rounded-(--radius-card) border border-stone-200 bg-white;
+}
+@utility chip {
+  @apply inline-flex items-center rounded-full border px-3 py-1 text-sm transition;
+}
+@utility th {
+  @apply px-3 py-2 text-left text-xs font-semibold tracking-wide text-stone-500 uppercase;
+}
+@utility td {
+  @apply px-3 py-2.5 align-top text-sm;
+}
