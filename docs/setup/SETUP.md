@@ -56,11 +56,22 @@ Sign in as the seeded owner with `POST /api/v1/auth/login` and `SEED_OWNER_EMAIL
 
 Production build: `pnpm --filter @erp/api build && pnpm --filter @erp/api start`.
 
-## 6. Run checks
+## 6. Run the customer website and app
+
+```bash
+pnpm --filter @erp/web-customer dev            # http://localhost:3000 (forwards /api/v1 to API_ORIGIN, default http://localhost:4000)
+pnpm --filter @erp/mobile-customer start       # Expo: a = Android emulator, i = iOS simulator
+```
+
+Website settings (all optional in development): `API_ORIGIN`, `NEXT_PUBLIC_STORE_NAME`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `CATALOG_REVALIDATE_SECONDS` (default 60). App settings: `EXPO_PUBLIC_API_URL` (default `http://10.0.2.2:4000/api/v1` for the Android emulator), `EXPO_PUBLIC_STORE_NAME`, and for push builds `GOOGLE_SERVICES_JSON`.
+
+## 7. Run checks
 
 ```bash
 pnpm typecheck
 pnpm test          # unit, database integration and API end-to-end tests
+pnpm --filter @erp/api build && pnpm --filter @erp/web-customer test:e2e   # website in a real browser
+pnpm --filter @erp/mobile-customer bundle:check                            # Android + iOS bundles compile
 ```
 
 Tests need Postgres and Redis running (`pnpm infra:up`). The database tests rebuild `TEST_DATABASE_URL` and the API tests rebuild `API_TEST_DATABASE_URL` and empty Redis database 15 on every run, so never point them at real data.

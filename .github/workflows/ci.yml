@@ -47,3 +47,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter @erp/api build
+      # Customer website: real API + production build in a browser
+      - run: pnpm --filter @erp/web-customer exec playwright install --with-deps chromium
+      - run: pnpm --filter @erp/web-customer test:e2e
+        env:
+          E2E_DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_e2e?schema=public
+          E2E_REDIS_URL: redis://localhost:6379/13
+      # Mobile app: Android and iOS JavaScript bundles must compile
+      - run: pnpm --filter @erp/mobile-customer bundle:check
