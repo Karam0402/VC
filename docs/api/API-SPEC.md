@@ -106,6 +106,7 @@ Token response:
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET / PATCH | /me | Customer | Profile (name, email, avatar, birthday, anniversary) |
+| DELETE | /me | Customer | Delete my account. Body `{ "confirm": "DELETE" }`. Erases personal details, addresses, wishlist, push tokens and inbox, signs out everywhere; orders and invoices are kept without contact details (GST). 204. Staff get 403 `STAFF_ACCOUNT`. |
 | GET / POST | /me/addresses | Customer | List / add address (validated against Google Places when coordinates given) |
 | PATCH / DELETE | /me/addresses/:id | Customer | Update / soft delete |
 | POST | /me/addresses/:id/default | Customer | Make default |

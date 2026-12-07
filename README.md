@@ -2,7 +2,7 @@
 
 Omnichannel business management system for a food and bakery business in India: physical shop POS, online food and bakery ordering, home delivery, pickup, custom cakes, bakery production, kitchen display, inventory and purchasing, staff and reports. One backend and one database serve the customer web app, the Android/iOS app and the admin/staff dashboard.
 
-**Status:** Phases 1 to 6 of 11 are done (architecture and database; authentication, roles and API foundation; products and categories; customer website and mobile app; cart, checkout, payments and orders; admin dashboard). See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status:** all 11 phases are built and tested, and the system is ready to deploy once the business's accounts and keys are in place (see the [Phase 11 report](docs/PHASE-11-REPORT.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -25,6 +25,11 @@ Omnichannel business management system for a food and bakery business in India: 
 | [Phase 9 report](docs/PHASE-9-REPORT.md) | Staff, roster, attendance, reports and notifications: delivered, tests, pending |
 | [Phase 10 report](docs/PHASE-10-REPORT.md) | Security review, speed with a year of data, load test, accessibility, GST-ready numbers |
 | [Security review](docs/security/SECURITY-REVIEW.md) | OWASP ASVS checklist, fixes and accepted advisories |
+| [Phase 11 report](docs/PHASE-11-REPORT.md) | Containers, AWS infrastructure, deploy pipeline, backups, go-live checklist |
+| [Go-live setup](infrastructure/aws/README.md) | One-time AWS, domain, secrets and GitHub setup; cost |
+| [Runbooks](docs/runbooks/RUNBOOKS.md) | Deploy, roll back, restore, alarms, key rotation, festival scaling |
+| [Staff guide](docs/guides/ADMIN-USER-GUIDE.md) | How to use every admin screen |
+| [App store release](docs/release/APP-STORE-RELEASE.md) | Building and publishing the Android and iOS app |
 
 ## Monorepo layout
 
