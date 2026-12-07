@@ -46,7 +46,7 @@ export default function Home() {
       <ScrollView refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary[500]} />} contentContainerStyle={{ paddingBottom: 32, gap: 24 }}>
         <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
           <Text style={[s.h1, { color: colors.chocolate[500] }]}>{Constants.expoConfig?.name}</Text>
-          <Pressable accessibilityRole="search" onPress={() => router.push("/search")} style={st.search}>
+          <Pressable testID="home-search" accessibilityRole="search" onPress={() => router.push("/search")} style={st.search}>
             <Text style={{ color: colors.neutral[400] }}>Search cakes, snacks, meals…</Text>
           </Pressable>
         </View>

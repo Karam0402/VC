@@ -1,0 +1,30 @@
+appId: ${APP_ID}
+name: Add to cart and place a pickup order paid at the store
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/sign-in.yaml
+- tapOn: "Home"
+- tapOn:
+    id: "home-search"
+- inputText: ${PRODUCT}
+- tapOn: ${PRODUCT}
+- tapOn:
+    id: "add-to-cart"
+- assertVisible: "Added ✓ View cart"
+- tapOn: "Cart"
+- assertVisible: ${PRODUCT}
+- tapOn:
+    id: "go-checkout"
+- tapOn: "Pickup"
+- tapOn: "As soon as possible"
+- scrollUntilVisible:
+    element: "Pay at store"
+- tapOn: "Pay at store"
+- tapOn:
+    id: "place-order"
+- extendedWaitUntil:
+    visible: "Thank you! Your order is placed."
+    timeout: 15000
+- assertVisible:
+    id: "order-status"

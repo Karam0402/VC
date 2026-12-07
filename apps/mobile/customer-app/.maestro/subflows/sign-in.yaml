@@ -1,0 +1,18 @@
+appId: ${APP_ID}
+---
+- tapOn: "Account"
+- runFlow:
+    when:
+      visible: "Sign in or create an account"
+    commands:
+      - tapOn: "Sign in or create an account"
+      - tapOn: "Email"
+      - tapOn:
+          id: "login-email"
+      - inputText: ${EMAIL}
+      - tapOn:
+          id: "login-password"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Sign in"
+- assertVisible: "My profile"

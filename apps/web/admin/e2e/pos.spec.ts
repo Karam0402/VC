@@ -34,7 +34,7 @@ test("add a till, open a shift, bill with change, hold and recall, split UPI and
   await pay.getByRole("button", { name: "Complete bill" }).click();
   const receipt = page.getByRole("dialog", { name: "Receipt" });
   await expect(receipt.getByTestId("receipt-text")).toContainText(/TAX INVOICE|BILL OF SUPPLY/);
-  await expect(receipt.getByTestId("receipt-text")).toContainText("BILL/MAIN/");
+  await expect(receipt.getByTestId("receipt-text")).toContainText("MAIN/B");
   await expect(receipt.getByTestId("receipt-text")).toContainText("Black Forest Cake");
   await receipt.getByRole("button", { name: "New bill" }).click();
   await expect(page.getByTestId("cart-line")).toHaveCount(0);
@@ -74,13 +74,13 @@ test("return an item for a credit note, then close the shift and see the day", a
   await expect(page.getByTestId("bill-row")).toHaveCount(2);
   // Oldest bill (2 cakes, paid in cash) is listed last.
   await page.getByTestId("bill-row").last().click();
-  const bill = page.getByRole("dialog", { name: /^BILL\// });
+  const bill = page.getByRole("dialog", { name: /^MAIN\/B/ });
   await bill.getByRole("button", { name: "Return items" }).click();
   await bill.getByLabel(/Return quantity for Black Forest Cake/).fill("1");
   await bill.getByLabel("Reason").fill("Box damaged");
   await bill.getByRole("button", { name: "Refund and issue credit note" }).click();
   await expect(bill.getByTestId("bill-refunded")).toHaveText("₹520");
-  await expect(bill.getByText(/^CN\//)).toBeVisible();
+  await expect(bill.getByText(/^MAIN\/C\d{2}\//)).toBeVisible();
   await bill.getByRole("button", { name: "Close" }).click();
 
   await page.getByRole("link", { name: "Till" }).click();

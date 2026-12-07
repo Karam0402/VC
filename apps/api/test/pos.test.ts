@@ -178,7 +178,8 @@ describe("billing", () => {
     }).expect(201);
     const sale = r.body.data;
     expect(sale.status).toBe("COMPLETED");
-    expect(sale.billNumber).toMatch(/^BILL\/MAIN\/\d{4}-\d{2}\/\d{6}$/);
+    expect(sale.billNumber).toMatch(/^MAIN\/B\d{2}\/\d{6}$/);
+    expect(sale.billNumber.length).toBeLessThanOrEqual(16);
     expect(sale.totals).toMatchObject({
       total: "520.00",
       tendered: "600.00",
@@ -340,7 +341,7 @@ describe("billing", () => {
       holdLabel: null,
       totals: { total: "75.00" },
     });
-    expect(done.body.data.billNumber).toMatch(/^BILL\//);
+    expect(done.body.data.billNumber).toMatch(/^MAIN\/B/);
     const again = await sell(cashier.accessToken, {
       sessionId,
       resumeHeldId: held.body.data.id,
@@ -560,7 +561,7 @@ describe("cancel and returns", () => {
       amount: "50.00",
       method: "CASH",
     });
-    expect(r1.body.data.refund.creditNoteNumber).toMatch(/^CN\/MAIN\//);
+    expect(r1.body.data.refund.creditNoteNumber).toMatch(/^MAIN\/C\d{2}\//);
     expect(r1.body.data.sale).toMatchObject({
       status: "COMPLETED",
       totals: { refunded: "50.00" },

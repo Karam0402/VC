@@ -123,7 +123,7 @@ describe("document numbering", () => {
     ).rejects.toThrow("rollback");
     const b = await t.prisma.$transaction((tx) => numbers.next(tx, branch.id, "INVOICE", at));
     // Other test files may have issued invoices already, so compare relative to the first number.
-    expect(a).toMatch(/^INV\/MAIN\/2026-27\/\d{6}$/);
+    expect(a).toMatch(/^MAIN\/I26\/\d{6}$/);
     const seq = (n: string) => Number(n.split("/").at(-1));
     expect(seq(b)).toBe(seq(a) + 1);
   });

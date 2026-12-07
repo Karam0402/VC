@@ -106,8 +106,8 @@ export default function Login() {
           )
         ) : (
           <>
-            <Field label="Email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email} onChangeText={setEmail} error={errors.email} />
-            <Field label="Password" secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} error={errors.password} />
+            <Field testID="login-email" label="Email" keyboardType="email-address" autoCapitalize="none" autoComplete="email" value={email} onChangeText={setEmail} error={errors.email} />
+            <Field testID="login-password" label="Password" secureTextEntry autoComplete="password" value={password} onChangeText={setPassword} error={errors.password} />
             <Button title="Sign in" loading={busy} onPress={emailLogin} />
           </>
         )}

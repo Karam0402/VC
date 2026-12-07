@@ -88,6 +88,48 @@ function ProfileForm() {
   );
 }
 
+/** Promotional messages on or off. Saved straight away; order updates are not affected. */
+function OffersSwitch() {
+  const qc = useQueryClient();
+  const { data: profile } = useQuery({ queryKey: ["me", "profile"], queryFn: api.me.profile });
+  const toggle = useMutation({
+    mutationFn: (promoOptIn: boolean) => api.me.updateProfile({ promoOptIn }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "profile"] }),
+  });
+  if (!profile) return null;
+  const on = toggle.isPending ? toggle.variables : profile.promoOptIn;
+  return (
+    <section className="card flex items-start gap-4 p-6">
+      <div className="flex-1">
+        <h2 className="font-semibold text-choco-700" id="offers-label">
+          Offers and new arrivals
+        </h2>
+        <p className="text-sm text-stone-600" id="offers-help">
+          Occasional messages about deals and new cakes. Order updates are always sent.
+        </p>
+        {toggle.isError ? (
+          <p className="mt-1 text-sm text-red-700" role="alert">
+            Couldn&apos;t change this. Please try again.
+          </p>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="offers-label"
+        aria-describedby="offers-help"
+        disabled={toggle.isPending}
+        onClick={() => toggle.mutate(!on)}
+        data-testid="offers-switch"
+        className={`relative mt-1 h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-brand-600" : "bg-stone-400"}`}
+      >
+        <span aria-hidden className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition ${on ? "translate-x-5" : ""}`} />
+      </button>
+    </section>
+  );
+}
+
 function RecentlyViewed() {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["me", "recent"], queryFn: api.me.recentlyViewed });
@@ -112,6 +154,7 @@ export default function AccountPage() {
       <Suspense>
         <ProfileForm />
       </Suspense>
+      {user?.type === "CUSTOMER" ? <OffersSwitch /> : null}
       {user?.type === "CUSTOMER" ? <RecentlyViewed /> : null}
     </div>
   );

@@ -1,0 +1,6 @@
+# Maestro end-to-end flows for the customer app.
+# Run against a staging build and a staging API (never production: these place real orders).
+#   maestro test -e APP_ID=com.yourbakery.app -e EMAIL=qa@example.com -e PASSWORD=... -e PRODUCT="Chocolate Truffle Cake" .maestro
+# The test customer must already exist with an email and password, and PRODUCT must be in stock.
+flows:
+  - "*.yaml"

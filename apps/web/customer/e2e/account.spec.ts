@@ -96,6 +96,13 @@ test("wishlist, recently viewed and referral code", async ({ page }) => {
   await expect(page.getByTestId("product-card")).toContainText("Chocolate Truffle Cake");
 
   await page.goto("/account");
+  // Offers switch: on by default, turned off and still off after a reload.
+  const offers = page.getByRole("switch", { name: "Offers and new arrivals" });
+  await expect(offers).toHaveAttribute("aria-checked", "true");
+  await offers.click();
+  await expect(offers).toHaveAttribute("aria-checked", "false");
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "Offers and new arrivals" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("heading", { name: "Recently viewed" })).toBeVisible();
   await expect(page.getByTestId("product-card").first()).toContainText("Chocolate Truffle Cake");
 

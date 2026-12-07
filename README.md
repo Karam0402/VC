@@ -23,6 +23,8 @@ Omnichannel business management system for a food and bakery business in India: 
 | [Phase 7 report](docs/PHASE-7-REPORT.md) | POS billing: delivered, tests, pending |
 | [Phase 8 report](docs/PHASE-8-REPORT.md) | Stock, purchasing, production and kitchen display: delivered, tests, pending |
 | [Phase 9 report](docs/PHASE-9-REPORT.md) | Staff, roster, attendance, reports and notifications: delivered, tests, pending |
+| [Phase 10 report](docs/PHASE-10-REPORT.md) | Security review, speed with a year of data, load test, accessibility, GST-ready numbers |
+| [Security review](docs/security/SECURITY-REVIEW.md) | OWASP ASVS checklist, fixes and accepted advisories |
 
 ## Monorepo layout
 

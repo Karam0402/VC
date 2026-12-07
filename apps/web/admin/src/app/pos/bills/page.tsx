@@ -47,7 +47,7 @@ export default function BillsPage() {
         </label>
         <label className="text-sm">
           <span className="label">Bill number, phone or name</span>
-          <input className="input" value={q} placeholder="BILL/… or 98765…" onChange={(e) => setQ(e.target.value)} />
+          <input className="input" value={q} placeholder="Bill number or 98765…" onChange={(e) => setQ(e.target.value)} />
         </label>
       </div>
       <ErrorText error={list.error} />
