@@ -16,6 +16,7 @@ import type {
 import { createAdminApi } from "./admin";
 import { createPosApi } from "./pos";
 import { createOperationsApi } from "./operations";
+import { createPeopleApi } from "./people";
 import { HttpClient, type ClientOptions } from "./client";
 import type {
   Address,
@@ -200,10 +201,12 @@ export function createApi(options: ClientOptions & { cartTokenStore?: CartTokenS
     admin: createAdminApi(http),
     pos: createPosApi(http),
     ...createOperationsApi(http),
+    ...createPeopleApi(http),
 
     notifications: {
       list: (page = 1) => get<{ data: AppNotification[]; meta: Paged<unknown>["meta"] & { unread: number } }>("/me/notifications", { page }),
       markRead: () => http.request<void>("/me/notifications/read", { method: "POST" }),
+      read: (id: string) => http.request<void>(`/me/notifications/${id}/read`, { method: "POST" }),
     },
   };
 }

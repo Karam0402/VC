@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { allowed, NAV } from "@/lib/nav";
 import { useAuth } from "./auth";
+import { NotificationBell } from "./people/bell";
 import { PosShell } from "./pos/pos-shell";
 
 const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
@@ -58,6 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
           <span className="text-sm font-semibold text-stone-700 lg:hidden">{STORE_NAME}</span>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <NotificationBell />
             <span className="hidden text-stone-600 sm:inline" data-testid="staff-name">
               {user?.fullName ?? user?.email} <span className="text-stone-400">· {user?.roles.join(", ")}</span>
             </span>

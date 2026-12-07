@@ -322,48 +322,70 @@ Quantities are decimal strings in the item's unit; money is rupees with 2 decima
 
 ## 14. Staff (`/staff`)
 
+Staff routes act on the caller's branch (`X-Branch-Id`, else home branch). Dates are IST calendar days (`YYYY-MM-DD`), times `HH:mm` IST.
+
 | Method | Path | Access |
 |---|---|---|
-| GET / POST / PATCH | /staff[/:id] | Staff:staff.view / staff.manage (create user + profile, set PIN) |
-| POST | /staff/:id/deactivate | Staff:staff.manage (revokes sessions) |
+| GET | /staff | Staff:staff.view `?q=&status=active\|inactive\|all&branchId=&page=&pageSize=`. `monthlySalary` is null unless the caller has staff.manage |
+| GET | /staff/:id | Staff:staff.view |
+| POST | /staff | Staff:staff.manage `{ fullName, email?, phone?, password, branchId, designation, joiningDate?, monthlySalary?, emergencyContact?, roles: [{ roleId, branchId? }] }`. Email or phone required. 409 `ACCOUNT_EXISTS`; only an owner can grant OWNER |
+| PATCH | /staff/:id | Staff:staff.manage (only the fields sent change) |
+| POST | /staff/:id/deactivate | Staff:staff.manage. Revokes every session. 409 `SELF`, `LAST_OWNER`, `SHIFT_OPEN` (till still open) |
+| POST | /staff/:id/reactivate | Staff:staff.manage |
+| POST | /staff/:id/password | Staff:staff.manage `{ password }` → 204, signs them out everywhere |
 | PUT | /users/:id/roles | Staff:roles.manage `{ roles: [{ roleId, branchId? }] }` (only an owner can grant or remove OWNER; the last owner cannot be removed) |
 | GET / POST / PATCH / DELETE | /roles[/:id] | Staff:roles.manage (custom roles) |
 | PUT | /roles/:id/permissions | Staff:roles.manage |
 | GET | /permissions | Staff:roles.manage |
-| GET / POST / PATCH | /staff/shifts[/:id] | Staff:shifts.manage (roster) |
-| POST | /staff/attendance/check-in, /check-out | Any staff (self, optional geo check) |
-| GET / PUT | /staff/attendance | Staff:attendance.manage (mark / correct) |
-| GET / POST / PATCH | /staff/tasks[/:id] | Staff:tasks.manage; GET /staff/me/tasks for tasks.view_own |
-| GET | /staff/me/dashboard | Any staff (today's shift, tasks, assigned orders, production tasks) |
+| GET | /staff/shifts | Staff:staff.view `?from=&to=&staffId=` |
+| POST | /staff/shifts | Staff:shifts.manage `{ staffIds[], dates[], name?, startTime, endTime, notes? }` (an end before the start runs overnight). 409 `SHIFT_CLASH` |
+| PATCH / DELETE | /staff/shifts/:id | Staff:shifts.manage (`status: CANCELLED` to cancel) |
+| POST | /staff/attendance/check-in, /staff/attendance/check-out | Any staff with a staff profile (self). 409 `ALREADY_CHECKED_IN`, `NOT_CHECKED_IN`; 403 `NO_STAFF_PROFILE`. Under 4 hours worked = `HALF_DAY`. Returns My day |
+| GET | /staff/attendance | Staff:staff.view `?from=&to=&staffId=` → per person, per day: status, check-in/out, worked minutes, rostered shift, `late` (over 10 min after the shift start), missed shifts as `ABSENT`; plus a summary |
+| PUT | /staff/attendance | Staff:attendance.manage `{ staffId, date, status, checkIn?, checkOut?, notes? }` (no future dates) |
+| GET | /staff/tasks | Staff:tasks.manage `?status=OPEN\|TODO\|IN_PROGRESS\|DONE\|CANCELLED&assigneeId=&q=` |
+| POST / PATCH | /staff/tasks[/:id] | Staff:tasks.manage `{ title, description?, assigneeId?, priority, dueAt? }`. The assignee gets an in-app `TASK_ASSIGNED` notification |
+| POST | /staff/me/tasks/:id/status | Assignee `{ status: TODO\|IN_PROGRESS\|DONE }` → My day |
+| GET | /staff/me/dashboard | Any staff: today, attendance, `canCheckIn`/`canCheckOut`, shifts for 7 days, tasks, `work` counts (production today, open kitchen tickets, open till) |
 
 ## 15. Reports (`/reports`)
 
-All accept `from`, `to`, `branchId`, `groupBy=day|week|month` and `format=json|pdf|xlsx`. Large exports return `202 { jobId }`; poll `GET /reports/jobs/:id` for a download URL.
+`GET /reports` lists the reports the caller may open, with `meta.canExport`. `GET /reports/:key?from=&to=&groupBy=day|week|month&format=json|csv|xlsx|pdf` (at most 366 days). JSON returns one shape for every report: `{ key, title, from, to, groupBy, generatedAt, branch, summary: [{ label, value, type, hint? }], sections: [{ title, columns: [{ key, label, type }], rows, totals? }], notes }`, with `type` one of text, number, money (decimal string), percent, date. CSV/XLSX/PDF are downloads (`Content-Disposition: attachment`) and need reports.export. Reports cover the caller's branch.
 
-Every sales report separates **gross sales, discounts, taxes (CGST/SGST/IGST), refunds, net sales**, and, where costs exist, **COGS and gross profit**.
+Sales are online orders by `placed_at` (not cancelled) plus counter bills by `completed_at` (completed or refunded). Refunds count on the day they were made, against sales that still stand. Cost of goods: stock-tracked items at the batch cost on their sale movements (net of returns), made-to-order items at the variant's cost price.
 
-| Path | Access |
+| Key | Access |
 |---|---|
-| /reports/dashboard | Staff:dashboard.view (today's sales, orders, online vs POS, pending/completed/cancelled, customers, best sellers, low stock, daily and monthly revenue, payment method split) |
-| /reports/sales | Staff:reports.view (daily / weekly / monthly) |
-| /reports/sales/channels | Staff:reports.view (online vs offline) |
-| /reports/sales/catalog-type | Staff:reports.view (food vs bakery) |
-| /reports/sales/products, /reports/sales/categories | Staff:reports.view |
-| /reports/profit-loss | Staff:reports.financial |
-| /reports/purchases, /reports/expenses | Staff:reports.financial |
-| /reports/inventory, /reports/wastage | Staff:reports.view |
-| /reports/staff-performance | Staff:reports.view |
-| /reports/tax (GSTR-1 style HSN summary) | Staff:reports.financial |
-| /reports/customers, /reports/payments | Staff:reports.view |
+| sales | Staff:reports.view (gross, discounts, GST, refunds, net by period) |
+| channels | Staff:reports.view (channel and fulfilment) |
+| products | Staff:reports.view (qty, sales before/after GST, cost, margin) |
+| categories | Staff:reports.view (food vs bakery, each category) |
+| payments | Staff:reports.view (online + counter by method, less refunds) |
+| customers | Staff:reports.view (new, active, repeat, walk-in, top 25) |
+| staff | Staff:reports.view (attendance, hours, counter bills, batches, tasks) |
+| wastage | Staff:reports.view (by reason, by item, at cost) |
+| inventory | Staff:reports.view (stock value now, at average cost) |
+| tax | Staff:reports.financial (output GST by rate, HSN summary, credit notes, input GST) |
+| purchases | Staff:reports.financial (by supplier: billed, paid, owed) |
+| expenses | Staff:reports.financial (by category and period) |
+| profit-loss | Staff:reports.financial (net sales → COGS → gross profit → wastage, expenses → net profit) |
+
+The overview dashboard stays at `GET /admin/dashboard` (section 9).
 
 ## 16. Expenses, notifications, settings, audit
 
 | Method | Path | Access |
 |---|---|---|
-| GET / POST / PATCH / DELETE | /expenses[/:id] | Staff:expenses.manage |
-| GET / POST | /expense-categories | Staff:expenses.manage |
-| GET | /admin/notifications | Staff (own in-app inbox) |
-| POST | /admin/notifications/broadcast | Staff:notifications.manage (push/WhatsApp campaign to segment) |
+| GET | /expenses | Staff:expenses.manage `?from=&to=&categoryId=&q=` (`meta.total` = amount + GST of all matches) |
+| POST / PATCH / DELETE | /expenses[/:id] | Staff:expenses.manage `{ categoryId, amount, taxAmount, expenseDate, method, paidTo?, reference?, notes?, receiptUrl? }` (no future dates; delete is soft) |
+| GET / POST | /expense-categories | Staff:expenses.manage (409 `CATEGORY_EXISTS`) |
+| GET | /me/notifications | Signed-in user's in-app inbox (`meta.unread`) |
+| POST | /me/notifications/read, /me/notifications/:id/read | Mark all / one read |
+| GET / PUT | /notifications/settings | Staff:notifications.manage `{ lowStock, expiry, production, dailySummary, emailTo[] }` (+ `pushEnabled`), stored in `business_settings.notification_config.alerts` |
+| POST | /notifications/alerts/run | Staff:notifications.manage (run the alert checks now; they also run every 5 minutes when `JOBS_ENABLED`) |
+| GET | /notifications/audience/:audience | Staff:notifications.manage → `{ customers, withApp }` for ALL_CUSTOMERS, ORDERED_LAST_30_DAYS, NOT_ORDERED_60_DAYS, BIRTHDAY_THIS_MONTH (only customers with `promoOptIn`) |
+| POST | /notifications/broadcast | Staff:notifications.manage `{ title, body, audience, channels: [IN_APP, PUSH], link? }`. 422 `PUSH_NOT_CONFIGURED`, `NO_RECIPIENTS` |
+| GET | /notifications/broadcasts | Staff:notifications.manage (history with delivered and read counts) |
 | GET / PATCH | /admin/settings | Staff:settings.view / settings.manage (name, legal name, GSTIN, PAN, FSSAI, contacts, prices include tax, loyalty rates, referral bonus, COD/online on-off, invoice footer and terms) |
 | GET | /admin/branches | Staff:settings.view (`meta.states` lists the 36 states/UTs; `needsSetup` is true while the state is a placeholder) |
 | PATCH | /admin/branches/:id | Staff:settings.manage (address, state, PIN, phone, GSTIN). The state sets the GST state code; the GSTIN's first two digits must match it |

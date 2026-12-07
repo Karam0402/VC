@@ -3,7 +3,7 @@ import { PERMISSIONS as P } from "@erp/shared-types";
 export interface NavItem {
   href: string;
   label: string;
-  /** Shown when the user has any of these. */
+  /** Shown when the user has any of these ("*": every signed-in staff member). */
   any: string[];
   group: string;
 }
@@ -19,6 +19,11 @@ export const NAV: NavItem[] = [
   { href: "/production", label: "Production", any: [P.PRODUCTION_VIEW], group: "Kitchen & stock" },
   { href: "/inventory", label: "Stock", any: [P.INVENTORY_VIEW], group: "Kitchen & stock" },
   { href: "/purchases", label: "Purchasing", any: [P.PURCHASES_VIEW], group: "Kitchen & stock" },
+  { href: "/my-day", label: "My day", any: ["*"], group: "Team" },
+  { href: "/staff", label: "Staff", any: [P.STAFF_VIEW, P.TASKS_MANAGE], group: "Team" },
+  { href: "/reports", label: "Reports", any: [P.REPORTS_VIEW], group: "Business" },
+  { href: "/expenses", label: "Expenses", any: [P.EXPENSES_MANAGE], group: "Business" },
+  { href: "/notifications", label: "Notifications", any: [P.NOTIFICATIONS_MANAGE], group: "Business" },
   { href: "/products", label: "Products", any: [P.PRODUCTS_VIEW], group: "Catalogue" },
   { href: "/categories", label: "Categories", any: [P.PRODUCTS_VIEW, P.CATEGORIES_MANAGE], group: "Catalogue" },
   { href: "/cake-options", label: "Cake options", any: [P.CAKE_OPTIONS_MANAGE], group: "Catalogue" },
@@ -30,5 +35,5 @@ export const NAV: NavItem[] = [
 ];
 
 export function allowed(item: Pick<NavItem, "any">, perms: ReadonlySet<string>): boolean {
-  return item.any.some((p) => perms.has(p));
+  return item.any.some((p) => p === "*" || perms.has(p));
 }

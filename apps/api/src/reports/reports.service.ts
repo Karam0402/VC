@@ -189,7 +189,9 @@ export class ReportsService {
     const cost = new Map<string, Prisma.Decimal>();
     for (const r of [...tracked, ...untracked]) cost.set(r.variant_id, (cost.get(r.variant_id) ?? ZERO).plus(dec(r.cost)));
     const missing = untracked.reduce((s, r) => s + n(r.missing), 0);
-    return { cost, total: [...cost.values()].reduce((s, v) => s.plus(v), ZERO), missing };
+    // Variants with no cost at all: their margin is unknown, not 100%.
+    const unknown = new Set(untracked.filter((r) => n(r.missing) > 0 && dec(r.cost).isZero()).map((r) => r.variant_id));
+    return { cost, total: [...cost.values()].reduce((s, v) => s.plus(v), ZERO), missing, unknown };
   }
 
   private costNote(missing: number) {
@@ -235,7 +237,7 @@ export class ReportsService {
       sections: [
         {
           title: "By period",
-          columns: [col("period", "Period"), col("bills", "Orders and bills", "number"), col("gross", "Gross sales", "money"), col("discount", "Discounts", "money"), col("tax", "GST", "money"), col("refunds", "Refunds", "money"), col("net", "Net sales", "money")],
+          columns: [col("period", "Period", c.groupBy === "day" ? "date" : "text"), col("bills", "Orders and bills", "number"), col("gross", "Gross sales", "money"), col("discount", "Discounts", "money"), col("tax", "GST", "money"), col("refunds", "Refunds", "money"), col("net", "Net sales", "money")],
           rows: out,
           totals: { period: "Total", bills, gross: m(gross), discount: m(disc), tax: m(tax), refunds: m(back), net: m(gross.minus(back)) },
         },
@@ -278,27 +280,29 @@ export class ReportsService {
         FROM l GROUP BY 1 ORDER BY 6 DESC`,
       this.cogsByVariant(c),
     ]);
-    let [qty, net, cost] = [ZERO, ZERO, ZERO];
+    let [qty, net, cost, costedNet] = [ZERO, ZERO, ZERO, ZERO];
     const out = rows.map((r) => {
       const k = cogs.cost.get(r.variant_id) ?? ZERO;
+      const known = !cogs.unknown.has(r.variant_id);
       qty = qty.plus(r.qty);
       net = net.plus(r.net);
       cost = cost.plus(k);
-      return { key: r.variant_id, product: r.product, variant: r.variant, type: r.type === "FOOD" ? "Food" : "Bakery", qty: n(r.qty), net: m(r.net), tax: m(r.tax), gross: m(r.gross), cost: m(k), margin: pct(dec(r.net).minus(k), r.net) };
+      if (known) costedNet = costedNet.plus(r.net);
+      return { key: r.variant_id, product: r.product, variant: r.variant, type: r.type === "FOOD" ? "Food" : "Bakery", qty: n(r.qty), net: m(r.net), tax: m(r.tax), gross: m(r.gross), cost: known ? m(k) : null, margin: known ? pct(dec(r.net).minus(k), r.net) : null };
     });
     return {
       summary: [
         { label: "Products sold", value: rows.length, type: "number" as const },
         { label: "Units sold", value: n(qty), type: "number" as const },
         { label: "Sales before GST", value: m(net), type: "money" as const },
-        { label: "Gross margin", value: pct(net.minus(cost), net), type: "percent" as const },
+        { label: "Gross margin", value: pct(costedNet.minus(cost), costedNet), type: "percent" as const, hint: cogs.unknown.size ? "On products with a known cost" : undefined },
       ],
       sections: [
         {
           title: "Products",
           columns: [col("product", "Product"), col("variant", "Variant"), col("type", "Type"), col("qty", "Qty", "number"), col("net", "Sales before GST", "money"), col("tax", "GST", "money"), col("gross", "Sales with GST", "money"), col("cost", "Cost", "money"), col("margin", "Margin", "percent")],
           rows: out,
-          totals: { product: "Total", variant: "", type: "", qty: n(qty), net: m(net), tax: m(out.reduce((s, r) => s.plus(r.tax), ZERO)), gross: m(out.reduce((s, r) => s.plus(r.gross), ZERO)), cost: m(cost), margin: pct(net.minus(cost), net) },
+          totals: { product: "Total", variant: "", type: "", qty: n(qty), net: m(net), tax: m(out.reduce((s, r) => s.plus(r.tax), ZERO)), gross: m(out.reduce((s, r) => s.plus(r.gross), ZERO)), cost: m(cost), margin: pct(costedNet.minus(cost), costedNet) },
         },
       ],
       notes: ["Sales before GST are after discounts. Delivery and packaging charges are not part of any product.", ...this.costNote(cogs.missing)],
@@ -649,7 +653,7 @@ export class ReportsService {
         },
         {
           title: "By period",
-          columns: [col("period", "Period"), col("amount", "Before GST", "money")],
+          columns: [col("period", "Period", c.groupBy === "day" ? "date" : "text"), col("amount", "Before GST", "money")],
           rows: this.periods(c).map(({ key, label }) => ({ key, period: label, amount: m(by.get(key)) })),
         },
       ],

@@ -196,11 +196,11 @@ export default function Overview() {
   );
 }
 
-/** Staff without the dashboard (kitchen, bakers, cashiers) land on the first screen they can use. */
+/** Staff without the dashboard (kitchen, bakers, cashiers) start on My day: check in, see shifts and tasks, and jump to their work. */
 function FirstAllowedPage() {
   const { perms } = useAuth();
   const router = useRouter();
-  const first = NAV.find((n) => n.href !== "/" && allowed(n, perms));
+  const first = NAV.find((n) => n.href === "/my-day") ?? NAV.find((n) => n.href !== "/" && allowed(n, perms));
   useEffect(() => {
     if (first) router.replace(first.href);
   }, [first, router]);

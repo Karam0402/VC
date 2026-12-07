@@ -5,3 +5,4 @@ export * from "./format";
 export * from "./admin";
 export * from "./pos";
 export * from "./operations";
+export * from "./people";
