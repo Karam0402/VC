@@ -15,3 +15,7 @@ coverage/
 
 # generated
 packages/database/src/generated/
+
+# local redis snapshots
+dump.rdb
+*.tsbuildinfo

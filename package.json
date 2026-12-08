@@ -1,0 +1,26 @@
+{
+  "name": "food-bakery-erp",
+  "private": true,
+  "description": "Food & Bakery ERP: omnichannel business management system (monorepo)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "db:generate": "pnpm --filter @erp/database db:generate",
+    "db:migrate": "pnpm --filter @erp/database db:migrate",
+    "db:deploy": "pnpm --filter @erp/database db:deploy",
+    "db:seed": "pnpm --filter @erp/database db:seed",
+    "db:studio": "pnpm --filter @erp/database db:studio",
+    "infra:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infrastructure/docker/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "turbo": "2.11.14",
+    "typescript": "5.9.3"
+  }
+}

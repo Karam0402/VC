@@ -1,0 +1,61 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * End-to-end tests for the staff dashboard: the real API (built) on a throwaway database and the
+ * production build of this app. Nothing is mocked.
+ *
+ *   pnpm --filter @erp/api build && pnpm --filter @erp/web-admin test:e2e
+ */
+export const E2E = {
+  apiPort: 4200,
+  webPort: 3200,
+  databaseUrl: process.env.E2E_DATABASE_URL ?? "postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_e2e?schema=public",
+  redisUrl: process.env.E2E_REDIS_URL ?? "redis://localhost:6379/12",
+  apiLog: "e2e/.api.log",
+};
+const api = `http://localhost:${E2E.apiPort}`;
+
+export default defineConfig({
+  testDir: "e2e",
+  fullyParallel: false,
+  workers: 1,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
+  globalSetup: "./e2e/global-setup.ts",
+  use: {
+    baseURL: `http://localhost:${E2E.webPort}`,
+    trace: "off",
+    ...(process.env.PW_CHROMIUM_PATH ? { launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH } } : {}),
+  },
+  projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 } } }],
+  webServer: [
+    {
+      command: `pnpm --filter @erp/database db:reset-test && node ../../api/dist/main.js > ${E2E.apiLog} 2>&1`,
+      url: `${api}/api/v1/health/live`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        NODE_ENV: "development",
+        PORT: String(E2E.apiPort),
+        DATABASE_URL: E2E.databaseUrl,
+        REDIS_URL: E2E.redisUrl,
+        JWT_ACCESS_SECRET: "e2e-access-secret-0123456789abcdef0123456789",
+        OTP_HASH_SECRET: "e2e-otp-secret-0123456789abcdef0123456789abcd",
+        RATE_LIMIT_ENABLED: "false",
+        JOBS_ENABLED: "false",
+        LOG_LEVEL: "info",
+        CORS_ORIGINS: `http://localhost:${E2E.webPort}`,
+        SEED_OWNER_EMAIL: "owner@e2e.local",
+        SEED_OWNER_PHONE: "+919000000009",
+        SEED_OWNER_PASSWORD: "OwnerPass1",
+      },
+    },
+    {
+      command: `pnpm exec next build && pnpm exec next start --port ${E2E.webPort}`,
+      url: `http://localhost:${E2E.webPort}/login`,
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: { API_ORIGIN: api },
+    },
+  ],
+});

@@ -1,0 +1,85 @@
+# Phase 7 report: POS billing (counter sales)
+
+The shop counter now bills on the same system as the website and app. A cashier opens a shift on a till, rings items up by tapping or scanning, takes cash, UPI, card or a mix, prints a receipt and closes the shift with a cash count. Managers approve cancellations and returns with a PIN, and the owner sees counter sales next to online orders on the overview.
+
+## Completed
+
+### API (`apps/api`, new `pos` module)
+
+| Area                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Set-up                   | `GET /pos/bootstrap`: tills, my open shift, whether I have an approval PIN, and what I'm allowed to do. `GET /pos/catalog`: products on sale at the counter with sizes, SKUs, barcodes, add-ons and GST rate (custom cakes stay online-only)                                                                                                                                                                            |
+| Tills                    | `GET/POST/PATCH /admin/branches/:id/terminals`: add tills with a code and receipt paper width (58 or 80 mm), switch them off (not while a shift is open on them)                                                                                                                                                                                                                                                        |
+| Shifts                   | Open with an opening float. One open shift per till and one per cashier, enforced by the database (two partial unique indexes), so two taps at once can't open two. Pay-ins and pay-outs with a reason, refused if the drawer would go below zero. Close with the counted cash: expected cash, variance (over/short) and a Z report are stored with the shift. Held bills must be finished or discarded first           |
+| Billing                  | `POST /pos/quote` prices a bill without saving it; `POST /pos/sales` completes it with payments, or holds it with a name. Prices always come from the catalogue: the till never sends a price. Same pricing engine as online orders (GST split per rate, round-off), with coupons that are valid at the counter, loyalty points and the cashier's discount (percent or rupees, with a reason, only with `pos.discount`) |
+| Payments                 | Up to five tenders per bill (cash, UPI, card, wallet, other) with references. Card/UPI can't exceed the bill; cash can, and the change is recorded. Short or over payments are refused with a clear message                                                                                                                                                                                                             |
+| No double billing        | Every bill needs an `Idempotency-Key`. A retry or double tap returns the same bill; two requests at the same moment produce one bill (tested)                                                                                                                                                                                                                                                                           |
+| Numbering and GST        | Bill numbers `BILL/<branch>/<FY>/000001` from the same gap-free numbering as invoices. Each bill gets a GST invoice record; returns get credit notes `CN/...`                                                                                                                                                                                                                                                           |
+| Held bills               | Hold with a name ("Table 4"), recall, change and complete later on any till of the branch, or discard                                                                                                                                                                                                                                                                                                                   |
+| Cancel                   | Only bills from your own open shift. Needs `pos.cancel_bill` or a manager's PIN. Cash goes back out of the drawer, card/UPI payments are recorded as refunds, coupon use and loyalty points are undone                                                                                                                                                                                                                  |
+| Returns                  | Return some or all items of any bill. The refund is those items' share of what was paid after discounts; never more than was sold (tested). Issues a credit note; the bill shows "Refunded" once everything is back. Needs `pos.refund` or a manager's PIN                                                                                                                                                              |
+| Manager PIN              | Each manager sets a 4 to 6 digit PIN (`PUT /pos/my-pin`, needs their password, easy PINs like 1234 refused, stored as an argon2 hash). Five wrong PINs lock approvals for 15 minutes                                                                                                                                                                                                                                    |
+| Receipts                 | `GET /pos/sales/:id/receipt`: text for 58 mm (32 characters) or 80 mm (48 characters) rolls, "TAX INVOICE" when a GSTIN is set (otherwise "BILL OF SUPPLY"), CGST/SGST per rate, payments, change, refunds and points; "DUPLICATE" on reprints. `format=escpos` returns raw ESC/POS bytes with paper cut and the cash drawer kick on cash bills                                                                         |
+| Reports                  | Shift (X) report any time; Z report at close; `GET /pos/reports/day` for the branch: bills, gross, discounts, taxable value, CGST/SGST, refunds, net sales, takings by payment method, cancelled bills, best sellers, and every shift's cash count                                                                                                                                                                      |
+| Customers at the counter | Find by phone or name, or add a walk-in by phone and name so they earn and spend points                                                                                                                                                                                                                                                                                                                                 |
+| Overview                 | The dashboard now includes counter bills: payment "At the counter", channel "Counter (POS)", fulfilment "Counter sale", and counter items in top products                                                                                                                                                                                                                                                               |
+
+### Point of sale screen (`apps/web/admin`, `/pos`)
+
+- Full-screen layout for the counter with Till, Bills and Day close tabs; "Point of sale" appears in the back-office menu for anyone with `pos.access`.
+- **Start shift**: pick a free till (busy ones show who is on them) and count the opening cash. If no till exists yet, it links the owner to Business details.
+- **Till**: product grid with category chips and search. Barcode scanners type into the search box and press Enter: an exact barcode or SKU adds the item at once. Press `/` to jump to search. Items with sizes or add-ons open a picker.
+- **Bill**: quantity buttons, live totals from the server (discounts, GST, round-off, points earned), customer lookup or quick add, coupon, points, discount (only shown to staff allowed to give one), Clear, Hold and Pay. The bill survives a page reload on that till.
+- **Pay**: cash, UPI, card or other, split across several payments, quick cash buttons (exact, next ₹50/₹100/₹500/₹2,000), live "still due" and "change". One idempotency key per payment attempt.
+- **Receipt**: preview, Print (sized for the till's roll; works with a thermal printer installed as a normal printer) and "Download for thermal printer" (ESC/POS file for a printer bridge).
+- **Held bills**: list with name, items and total; recall or discard.
+- **Shift menu**: cash in/out, shift report, close shift with a blind cash count and the Z report, set or change my approval PIN.
+- **Bills**: by day or search by bill number, phone or name; bill detail with items, payments, refunds and credit notes; reprint, cancel (with reason and manager PIN when needed) and return items.
+- **Day close**: pick a day, see the branch's counter totals and every shift's expected, counted and difference, print it.
+- **Business details** now has a Tills section per branch.
+
+## Tests run
+
+| Suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Result         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| API end-to-end: 17 new (one shift per till and per cashier; tills added, duplicate code refused, can't switch off with a shift open; counter menu excludes online-only items; cash bill with change, numbering, 58 mm receipt width, ESC/POS bytes and drawer count; UPI + cash split, short and over-paid refused; same key at the same moment bills once; online-only item refused; hold, recall, change, complete, and held bills block closing; discount only with permission; counter-only coupons; walk-in customer earns and spends points; cancel needs a manager PIN and undoes cash, coupon and points; PIN lock after five wrong tries; partial then full return with credit notes and never more than sold; pay-in/out and variance at close; day report; overview counts counter bills) + 125 earlier | 142 / 142 pass |
+| Pricing engine unit tests: 2 new for the cashier's discount (applied after the coupon, before points, split across lines) + 38 earlier                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 40 / 40 pass   |
+| Admin and POS in a real browser (Playwright, real API, fresh database, production build): add a till; open a shift; scan by SKU, bill ₹1,040 paid with ₹1,100 and ₹60 change; receipt shows the bill number; hold "Table 4", recall, pay ₹200 UPI + ₹320 cash; return one item for a credit note; shift report expects ₹1,840 in the drawer; close with ₹1,830 counted shows "Short by ₹10"; day close shows the shift and net sales — plus the 9 earlier admin tests                                                                                                                                                                                                                                                                                                                                              | 11 / 11 pass   |
+| Type check: API, both websites, app, shared packages                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Pass           |
+
+## Errors found and fixed
+
+- The migration first tried to add the one-open-shift-per-till index, which already existed from Phase 1. It now adds only the new per-cashier index.
+- The ESC/POS receipt came back wrapped in JSON. The endpoint now sends the raw bytes.
+- A pricing test expected the wrong per-line split of the cashier's discount; corrected after checking the largest-remainder split by hand.
+- The day report first needed `pos.session_close`, which every cashier has. It now needs `reports.view`.
+- The overview's delivery/pickup split had no label for counter sales; it now shows "Counter sale".
+- The Pay button flickered off while totals refreshed; it now stays on as long as the totals match the bill on screen.
+
+## Pending (needs you)
+
+- **Thermal printer and barcode scanner**: tell me the printer model (and whether it is USB or network). Printing works today through the browser's print dialog when the printer is installed on the till PC; a direct ESC/POS bridge (no print dialog, opens the cash drawer) needs the real model to test against.
+- **GSTIN on the branch or business**: until one is set, receipts say "BILL OF SUPPLY" instead of "TAX INVOICE".
+- **Tills**: add your counters in Business details → Tills, and have each manager set an approval PIN from the till (Set PIN).
+- Still open from earlier phases: Cloudinary, Razorpay keys, Google Maps key, Firebase and WhatsApp, the accountant's GST answers, and the real branch address and state.
+
+## Pending (later phases)
+
+- Stock deduction for counter and online sales, and kitchen tickets for counter orders: Phase 8 (inventory and kitchen display).
+- Working offline when the internet drops (queue bills on the till and send them later): Phase 10, together with the load tests on billing.
+- Dynamic UPI QR on the customer display: needs a payment provider decision (Razorpay QR or a bank's UPI), Phase 10.
+- PDF and Excel export of the day close and shift reports: Phase 9 (reports). The screens can be printed today.
+
+## Run it
+
+```bash
+pnpm install
+pnpm infra:up
+pnpm --filter @erp/database db:deploy           # new migration: 20261207160000_pos_refund_items
+pnpm --filter @erp/api dev                      # http://localhost:4000
+pnpm --filter @erp/web-admin dev                # http://localhost:3001/pos
+```
+
+Add a till in Business details first, then open `/pos`.
+
+Tests: `pnpm --filter @erp/api test`, then `pnpm --filter @erp/api build && pnpm --filter @erp/web-admin test:e2e`.

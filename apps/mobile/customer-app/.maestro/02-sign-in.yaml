@@ -1,0 +1,11 @@
+appId: ${APP_ID}
+name: Sign in with email and stay signed in after restart
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/sign-in.yaml
+- stopApp
+- launchApp
+- tapOn: "Account"
+- assertVisible: "My profile"
+- assertNotVisible: "Sign in or create an account"

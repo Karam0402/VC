@@ -1,0 +1,5 @@
+e2e/.api.log
+e2e/.fixture.json
+test-results/
+playwright-report/
+.next/

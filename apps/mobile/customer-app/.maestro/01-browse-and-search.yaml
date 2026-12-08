@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+name: Browse the menu and search
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Bakery"
+- tapOn: "Menu"
+- assertVisible: "Bakery"
+- tapOn: "Home"
+- tapOn:
+    id: "home-search"
+- inputText: ${PRODUCT}
+- assertVisible: ${PRODUCT}
+- tapOn: ${PRODUCT}
+- assertVisible:
+    id: "add-to-cart"

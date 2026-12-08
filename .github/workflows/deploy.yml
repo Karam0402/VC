@@ -1,0 +1,125 @@
+name: Deploy
+
+# Staging deploys on every push to main. Production deploys only when started by hand and approved
+# by a required reviewer on the "production" GitHub environment (Settings → Environments).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false # never stop a deploy halfway
+
+permissions:
+  contents: read
+  id-token: write # sign in to AWS with OIDC; no stored AWS keys
+
+env:
+  AWS_REGION: ap-south-1
+  TAG: ${{ github.sha }}
+
+jobs:
+  images:
+    name: Build ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    strategy:
+      matrix:
+        image: [api, migrate, web-customer, web-admin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        env:
+          ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          case "${{ matrix.image }}" in
+            api)          args=(-f infrastructure/docker/api.Dockerfile --target runtime); repo=api; tag=$TAG ;;
+            migrate)      args=(-f infrastructure/docker/api.Dockerfile --target migrate); repo=api; tag=migrate-$TAG ;;
+            web-customer) args=(-f infrastructure/docker/web.Dockerfile --build-arg APP=customer
+                                --build-arg NEXT_PUBLIC_SITE_URL=https://${{ vars.DOMAIN }}
+                                --build-arg "NEXT_PUBLIC_STORE_NAME=${{ vars.STORE_NAME }}"
+                                --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}); repo=web-customer; tag=$TAG ;;
+            web-admin)    args=(-f infrastructure/docker/web.Dockerfile --build-arg APP=admin
+                                --build-arg "NEXT_PUBLIC_STORE_NAME=${{ vars.STORE_NAME }}"); repo=web-admin; tag=$TAG ;;
+          esac
+          docker buildx build "${args[@]}" --push \
+            --cache-from type=gha,scope=${{ matrix.image }} --cache-to type=gha,mode=max,scope=${{ matrix.image }} \
+            -t "$REGISTRY/erp-$ENVIRONMENT/$repo:$tag" .
+
+  release:
+    name: Migrate and roll out
+    needs: images
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    env:
+      ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 1. Database migrations run once, before any new code serves traffic. Migrations are
+      #    written to work with the previous version too (add first, remove in a later release).
+      - name: Run database migrations
+        run: |
+          set -euo pipefail
+          CLUSTER=erp-$ENVIRONMENT
+          REG=${{ steps.ecr.outputs.registry }}
+          TD=$(aws ecs describe-task-definition --task-definition $CLUSTER-migrate --query taskDefinition)
+          NEW=$(echo "$TD" | jq --arg img "$REG/$CLUSTER/api:migrate-$TAG" '.containerDefinitions[0].image=$img
+            | {family, containerDefinitions, executionRoleArn, taskRoleArn, networkMode, requiresCompatibilities, cpu, memory}
+            | with_entries(select(.value != null))')
+          ARN=$(aws ecs register-task-definition --cli-input-json "$NEW" --query taskDefinition.taskDefinitionArn --output text)
+          TASK=$(aws ecs run-task --cluster $CLUSTER --launch-type FARGATE --task-definition "$ARN" \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PRIVATE_SUBNETS }}],securityGroups=[${{ vars.APP_SECURITY_GROUP }}],assignPublicIp=DISABLED}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster $CLUSTER --tasks "$TASK"
+          CODE=$(aws ecs describe-tasks --cluster $CLUSTER --tasks "$TASK" --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "Migration exit code: $CODE"
+          test "$CODE" = "0"
+
+      # 2. API first, then the two websites. ECS keeps old containers until new ones are healthy and
+      #    rolls back by itself if they never become healthy (deployment circuit breaker).
+      - name: Roll out
+        run: |
+          set -euo pipefail
+          CLUSTER=erp-$ENVIRONMENT
+          REG=${{ steps.ecr.outputs.registry }}
+          for svc in api customer admin; do
+            repo=$([ $svc = api ] && echo api || echo web-$svc)
+            TD=$(aws ecs describe-task-definition --task-definition $CLUSTER-$svc --query taskDefinition)
+            NEW=$(echo "$TD" | jq --arg img "$REG/$CLUSTER/$repo:$TAG" '.containerDefinitions[0].image=$img
+              | {family, containerDefinitions, executionRoleArn, taskRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform}
+              | with_entries(select(.value != null))')
+            ARN=$(aws ecs register-task-definition --cli-input-json "$NEW" --query taskDefinition.taskDefinitionArn --output text)
+            aws ecs update-service --cluster $CLUSTER --service $svc --task-definition "$ARN" >/dev/null
+            echo "Rolling $svc to $ARN"
+            if [ $svc = api ]; then aws ecs wait services-stable --cluster $CLUSTER --services api; fi
+          done
+          aws ecs wait services-stable --cluster $CLUSTER --services customer admin
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-delay 5 https://api.${{ vars.DOMAIN }}/api/v1/health/ready
+          curl -fsS -o /dev/null --retry 5 --retry-delay 5 https://${{ vars.DOMAIN }}/
+          curl -fsS -o /dev/null --retry 5 --retry-delay 5 https://admin.${{ vars.DOMAIN }}/login

@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+name: Turn offers off and on from the profile
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/sign-in.yaml
+- tapOn: "My profile"
+- scrollUntilVisible:
+    element:
+      id: "offers-switch"
+- tapOn:
+    id: "offers-switch"
+- back
+- tapOn: "My profile"
+- scrollUntilVisible:
+    element:
+      id: "offers-switch"
+- tapOn:
+    id: "offers-switch"
