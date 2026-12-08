@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 export const metadata: Metadata = {
   title: { default: `${STORE_NAME}: cakes, bakes and meals`, template: `%s | ${STORE_NAME}` },
@@ -17,7 +20,7 @@ export const viewport: Viewport = { themeColor: "#F26F1D", width: "device-width"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" className={inter.variable}>
       <body className="flex min-h-dvh flex-col font-sans antialiased">
         <Providers>
           <Header />

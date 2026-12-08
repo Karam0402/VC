@@ -5,10 +5,10 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 export function PageHeader({ title, children, sub }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold text-choco-700">{title}</h1>
-        {sub ? <p className="text-sm text-stone-500">{sub}</p> : null}
+        <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-stone-900">{title}</h1>
+        {sub ? <p className="mt-1 text-sm text-stone-600">{sub}</p> : null}
       </div>
       {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
     </div>
@@ -69,16 +69,16 @@ export function Modal({ open, title, onClose, children, wide }: { open: boolean;
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title} className={`m-auto w-[calc(100%-2rem)] rounded-xl p-0 shadow-xl backdrop:bg-black/40 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+    <dialog ref={ref} onClose={onClose} aria-label={title} className={`m-auto w-[calc(100%-2rem)] rounded-2xl border border-stone-200 p-0 shadow-2xl backdrop:bg-ink-900/50 backdrop:backdrop-blur-[2px] ${wide ? "max-w-3xl" : "max-w-lg"}`}>
       {open ? (
         <div>
-          <div className="flex items-center justify-between border-b border-stone-200 px-5 py-3">
-            <h2 className="font-semibold">{title}</h2>
+          <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
+            <h2 className="text-base font-semibold text-stone-900">{title}</h2>
             <button type="button" className="btn-ghost px-2" aria-label="Close" onClick={onClose}>
               ✕
             </button>
           </div>
-          <div className="max-h-[75dvh] overflow-y-auto p-5">{children}</div>
+          <div className="max-h-[75dvh] overflow-y-auto p-6">{children}</div>
         </div>
       ) : null}
     </dialog>

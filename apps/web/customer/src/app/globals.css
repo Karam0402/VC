@@ -16,13 +16,16 @@
   --color-cream-300: #f8e1b5;
   --color-choco-300: #b08468;
   --color-choco-500: #7b4b2a;
-  --color-choco-700: #4e2c18;
+  --color-choco-700: #241812;
+  --color-ink-900: #16181f;
   --color-veg: #15803d;
   --color-nonveg: #b91c1c;
   --color-egg: #ca8a04;
-  --font-sans: Inter, "Noto Sans", system-ui, sans-serif;
-  --font-display: "Playfair Display", Georgia, serif;
-  --radius-card: 14px;
+  --font-sans: var(--font-inter), Inter, "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --font-display: var(--font-inter), Inter, "Segoe UI", system-ui, sans-serif;
+  --radius-card: 16px;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-lift: 0 12px 24px -8px rgb(16 24 40 / 0.14), 0 4px 8px -4px rgb(16 24 40 / 0.06);
 }
 
 @layer base {
@@ -31,6 +34,12 @@
     background: white;
     -webkit-tap-highlight-color: transparent;
   }
+  h1, h2, h3, .font-display {
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: var(--color-brand-100);
+  }
   :focus-visible {
     outline: 2px solid var(--color-brand-300);
     outline-offset: 2px;
@@ -38,13 +47,13 @@
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  @apply btn bg-brand-600 text-white shadow-[0_1px_2px_rgb(16_24_40/0.12),inset_0_1px_0_rgb(255_255_255/0.15)] hover:bg-brand-700;
 }
 @utility btn-outline {
-  @apply btn border border-stone-300 bg-white text-stone-800 hover:border-brand-400 hover:text-brand-700;
+  @apply btn border border-stone-300 bg-white text-stone-800 shadow-[0_1px_2px_rgb(16_24_40/0.05)] hover:border-stone-400 hover:bg-stone-50;
 }
 @utility btn-danger {
   @apply btn bg-red-700 text-white hover:bg-red-800;
@@ -53,14 +62,20 @@
   @apply btn text-stone-700 hover:bg-stone-100;
 }
 @utility input {
-  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none placeholder:text-stone-400 focus:border-brand-400 focus:ring-2 focus:ring-brand-100;
+  @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none placeholder:text-stone-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100;
 }
 @utility label {
   @apply mb-1 block text-sm font-medium text-stone-700;
 }
 @utility card {
-  @apply rounded-(--radius-card) border border-stone-200 bg-white;
+  @apply rounded-(--radius-card) border border-stone-200/80 bg-white shadow-(--shadow-card);
 }
 @utility chip {
-  @apply inline-flex items-center rounded-full border px-3 py-1 text-sm transition;
+  @apply inline-flex items-center rounded-full border px-3.5 py-1.5 text-sm font-medium transition;
+}
+
+/* Hand-drawn marker under a highlighted headline word. */
+@utility marker {
+  background-image: linear-gradient(transparent 62%, color-mix(in oklab, var(--color-brand-300) 55%, transparent) 62%, color-mix(in oklab, var(--color-brand-300) 55%, transparent) 92%, transparent 92%);
+  padding-inline: 0.08em;
 }

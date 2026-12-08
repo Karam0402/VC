@@ -35,9 +35,9 @@ export function DailyColumns({ title, points, format, testId }: { title: string;
   const h = hover !== null ? points[hover] : null;
 
   return (
-    <figure className="viz-root card p-4" data-testid={testId}>
+    <figure className="viz-root card p-5" data-testid={testId}>
       <figcaption className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-(--text-primary)">{title}</span>
+        <span className="text-[15px] font-semibold text-(--text-primary)">{title}</span>
         <button type="button" className="text-xs text-stone-500 underline" onClick={() => setAsTable(!asTable)} aria-pressed={asTable}>
           {asTable ? "Show chart" : "Show table"}
         </button>

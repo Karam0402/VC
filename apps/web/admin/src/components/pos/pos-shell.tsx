@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useAuth } from "../auth";
 import { NoAccess } from "../shell";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 /** Full-screen layout for the counter: no sidebar, big touch targets, the till always one tap away. */
 export function PosShell({ children }: { children: ReactNode }) {

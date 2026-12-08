@@ -203,7 +203,7 @@ function ReportView({ report: r, description }: { report: Report; description?: 
     <div className="space-y-4" data-testid="report">
       <div>
         <h2 className="text-lg font-semibold">{r.title}</h2>
-        <p className="text-sm text-stone-500">
+        <p className="text-sm text-stone-600">
           {description} {r.branch ? `· ${r.branch}` : ""}
         </p>
       </div>
