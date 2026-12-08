@@ -8,7 +8,7 @@ export function PageHeader({ title, children, sub }: { title: string; sub?: Reac
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-stone-900">{title}</h1>
-        {sub ? <p className="mt-1 text-sm text-stone-500">{sub}</p> : null}
+        {sub ? <p className="mt-1 text-sm text-stone-600">{sub}</p> : null}
       </div>
       {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
     </div>
