@@ -14,7 +14,6 @@ const DIETS = [
   { value: "VEG", label: "Veg" },
   { value: "EGG", label: "Egg" },
   { value: "NON_VEG", label: "Non-veg" },
-  { value: "VEGAN", label: "Vegan" },
 ];
 const PRICE_BANDS = [
   { value: "", label: "Any price" },
