@@ -8,7 +8,7 @@ import { Icon, NAV_ICON } from "./icons";
 import { NotificationBell } from "./people/bell";
 import { PosShell } from "./pos/pos-shell";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 export function Shell({ children }: { children: ReactNode }) {
   const { status, user, perms, signOut } = useAuth();
@@ -66,10 +66,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const brand = (
     <div className="flex items-center gap-3 px-5 py-5">
-      <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-sm font-bold text-white shadow-[0_4px_12px_-2px_rgb(242_111_29/0.5)]">{STORE_NAME.slice(0, 1)}</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" className="size-11 shrink-0 rounded-full ring-2 ring-white/10" />
       <div className="min-w-0">
         <p className="truncate text-[15px] font-semibold text-white">{STORE_NAME}</p>
-        <p className="text-xs text-white/55">Back office</p>
+        <p className="text-xs text-white/55">Homemade Bakery</p>
       </div>
     </div>
   );

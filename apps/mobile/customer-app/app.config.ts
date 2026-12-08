@@ -5,7 +5,7 @@ import type { ExpoConfig } from "expo/config";
  * EXPO_PUBLIC_* values are compiled into the app and visible to anyone who unpacks it.
  */
 const config: ExpoConfig = {
-  name: process.env.EXPO_PUBLIC_STORE_NAME ?? "Bakery & Kitchen",
+  name: process.env.EXPO_PUBLIC_STORE_NAME ?? "Velvet Crust",
   slug: "food-bakery-customer",
   scheme: "bakery",
   version: "0.1.0",

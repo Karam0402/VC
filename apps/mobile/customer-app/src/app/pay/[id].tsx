@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { errorMessage } from "@/lib/cart";
 import { razorpayCheckoutHtml, type PaymentMessage } from "@/lib/razorpay-html";
 
-const STORE_NAME = process.env.EXPO_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.EXPO_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 /** Razorpay Checkout in a WebView; the API verifies the signature (and the webhook backs it up). */
 export default function PayScreen() {

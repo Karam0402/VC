@@ -3,7 +3,7 @@ import type { Order, PaymentHandoff, SessionUser } from "@erp/api-client";
 import { api } from "./api";
 import { payWithRazorpay } from "./razorpay";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 /**
  * Open Razorpay for an order and confirm the payment with our API.

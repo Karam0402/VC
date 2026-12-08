@@ -7,7 +7,7 @@ import { Field, FormError } from "@/components/field";
 import { api } from "@/lib/api";
 import { apiErrors, safeNext, validate, type FieldErrors } from "@/lib/form";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 function LoginForm() {
   const { status, reload } = useAuth();
@@ -43,8 +43,12 @@ function LoginForm() {
         <div aria-hidden className="absolute -top-40 -right-40 size-[520px] rounded-full bg-brand-500/25 blur-3xl" />
         <div aria-hidden className="absolute -bottom-48 -left-24 size-[420px] rounded-full bg-brand-300/10 blur-3xl" />
         <div className="relative flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 font-bold">{STORE_NAME.slice(0, 1)}</span>
-          <span className="text-lg font-semibold">{STORE_NAME}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" className="size-12 rounded-full" />
+          <span>
+            <span className="block text-lg font-semibold">{STORE_NAME}</span>
+            <span className="block text-xs text-white/60">Homemade Bakery</span>
+          </span>
         </div>
         <div className="relative mt-auto max-w-md">
           <h2 className="text-4xl leading-tight font-semibold tracking-tight">Run the whole bakery from one place.</h2>
@@ -63,7 +67,8 @@ function LoginForm() {
       <div className="grid place-items-center p-6 sm:p-12">
         <form className="w-full max-w-sm space-y-5" onSubmit={(e) => (e.preventDefault(), submit())}>
           <div>
-            <span className="mb-6 grid size-11 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-lg font-bold text-white lg:hidden">{STORE_NAME.slice(0, 1)}</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt={STORE_NAME} className="mb-6 size-28 rounded-full shadow-[0_8px_24px_-8px_rgb(78_44_24/0.35)]" />
             <h1 className="text-2xl font-semibold tracking-tight text-stone-900">Sign in to {STORE_NAME}</h1>
             <p className="mt-1.5 text-sm text-stone-500">Staff sign-in. Use the email and password your manager gave you.</p>
           </div>

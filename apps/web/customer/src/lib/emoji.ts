@@ -2,7 +2,7 @@
 const RULES: Array<[RegExp, string]> = [
   [/cheesecake|pastr/i, "🍰"],
   [/cupcake/i, "🧁"],
-  [/cake|truffle/i, "🎂"],
+  [/cake|truffle|fresh cream|gateau/i, "🎂"],
   [/cookie|biscuit/i, "🍪"],
   [/bread|loaf|bun/i, "🍞"],
   [/chocolate|truffle/i, "🍫"],

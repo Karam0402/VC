@@ -5,7 +5,7 @@ import { Suspense, useState } from "react";
 import { useAuth } from "./auth-context";
 import { CartBadge } from "./cart";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 function SearchBox({ className = "" }: { className?: string }) {
   const router = useRouter();
@@ -49,10 +49,12 @@ export function Header() {
       </div>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4">
         <Link href="/" className="flex items-center gap-2.5">
-          <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-base font-bold text-white shadow-[0_4px_12px_-2px_rgb(242_111_29/0.45)]">
-            {STORE_NAME.slice(0, 1)}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" className="size-11 rounded-full" />
+          <span className="leading-tight">
+            <span className="block text-base font-bold tracking-tight whitespace-nowrap text-stone-900 sm:text-lg">{STORE_NAME}</span>
+            <span className="hidden text-[11px] font-medium tracking-[0.14em] text-stone-500 uppercase sm:block">Homemade Bakery</span>
           </span>
-          <span className="text-base font-bold tracking-tight whitespace-nowrap text-stone-900 sm:text-lg">{STORE_NAME}</span>
         </Link>
         <nav className="hidden gap-1 md:flex" aria-label="Main">
           {nav.map((n) => (

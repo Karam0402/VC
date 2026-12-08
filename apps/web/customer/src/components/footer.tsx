@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Bakery & Kitchen";
+const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "Velvet Crust";
 
 const COLS = [
   { title: "Shop", links: [["/menu/bakery", "Bakery menu"], ["/menu/food", "Food menu"], ["/cakes/custom", "Design your cake"]] },
@@ -13,12 +13,11 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 text-sm sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
         <div className="max-w-sm">
           <p className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-white">
-            <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-base">
-              {STORE_NAME.slice(0, 1)}
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="" className="size-14 rounded-full" />
             {STORE_NAME}
           </p>
-          <p className="mt-4 leading-relaxed">Fresh cakes, bakes and meals, made to order. Delivered to your door or ready for pickup.</p>
+          <p className="mt-4 leading-relaxed">Homemade cakes, bakes and meals, made to order. Delivered to your door or ready for pickup.</p>
         </div>
         {COLS.map((c) => (
           <div key={c.title}>
