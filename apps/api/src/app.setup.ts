@@ -21,7 +21,7 @@ export function configureApp(app: INestApplication, env: Env): void {
   app.enableCors({
     origin: env.NODE_ENV === "production" ? env.CORS_ORIGINS : env.CORS_ORIGINS.length ? env.CORS_ORIGINS : true,
     credentials: true,
-    allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Client-Platform", "X-Request-Id", "X-Cart-Token"],
+    allowedHeaders: ["Authorization", "Content-Type", "Idempotency-Key", "X-Branch-Id", "X-Client-Platform", "X-Client-App", "X-Request-Id", "X-Cart-Token"],
     exposedHeaders: ["X-Request-Id", "Retry-After", "Idempotent-Replayed"],
   });
   app.enableShutdownHooks();

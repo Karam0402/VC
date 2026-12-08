@@ -46,6 +46,28 @@ describe("refresh tokens", () => {
     expect(refreshed.body.data.accessToken).toBeTruthy();
   });
 
+  it("keeps the back office cookie apart from the shop's, so a shop sign-in can't take over the admin", async () => {
+    // One browser: admin and shop share cookies on the same host (ports don't separate cookies).
+    const agent = (await import("supertest")).default.agent(t.app.getHttpServer());
+    const admin = await agent
+      .post("/api/v1/auth/login")
+      .set("X-Client-App", "admin")
+      .send({ email: "owner@test.local", password: "OwnerPass1" })
+      .expect(200);
+    expect(admin.headers["set-cookie"]![0]).toMatch(/^erp_rt_admin=/);
+    const c = await signUpCustomer(t, "WEB");
+    await t.redis.del(`otp:cooldown:${c.phone}`);
+    await agent.post("/api/v1/auth/otp/request").send({ phone: c.phone }).expect(202);
+    await agent.post("/api/v1/auth/otp/verify").send({ phone: c.phone, code: t.sms.sent.at(-1)!.code }).expect(200);
+
+    const refreshed = await agent.post("/api/v1/auth/refresh").set("X-Client-App", "admin").send({}).expect(200);
+    const me = await t.http.get("/api/v1/auth/me").set(bearer(refreshed.body.data.accessToken)).expect(200);
+    expect(me.body.data.roles).toContain("OWNER");
+    const shop = await agent.post("/api/v1/auth/refresh").send({}).expect(200);
+    const shopper = await t.http.get("/api/v1/auth/me").set(bearer(shop.body.data.accessToken)).expect(200);
+    expect(shopper.body.data.id).toBe(c.user.id);
+  });
+
   it("rejects garbage refresh tokens", async () => {
     await t.http.post("/api/v1/auth/refresh").send({ refreshToken: "0193a7e4-0000-7000-8000-000000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }).expect(401);
     await t.http.post("/api/v1/auth/refresh").send({}).expect(401);
