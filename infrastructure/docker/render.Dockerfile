@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Food & Bakery ERP API for Render (render.yaml at the repository root).
-# Render can't pick a stage of a multi-stage Dockerfile, so this image keeps the
-# workspace (with the Prisma CLI and seed script) next to the built API. That lets
-# Render's pre-deploy command run migrations and the seed before each release:
-#   pnpm --filter @erp/database db:deploy && pnpm --filter @erp/database db:seed
-# The seed only adds missing reference data and the first owner, so it is safe to repeat.
+# This image keeps the workspace (with the Prisma CLI and seed script) next to the built
+# API, and runs migrations and the seed each time it starts, then the API. Render's free
+# plan has no pre-deploy step, so starting is the one place to do it. Both are quick when
+# there is nothing to change: migrate skips applied migrations, and the seed only adds
+# missing reference data and the first owner.
 
 ARG NODE_IMAGE=node:22-bookworm-slim
 FROM ${NODE_IMAGE}
@@ -18,4 +18,4 @@ RUN pnpm install --frozen-lockfile --filter "@erp/api..." \
 ENV NODE_ENV=production PORT=4000
 USER node
 EXPOSE 4000
-CMD ["node", "--enable-source-maps", "apps/api/dist/main.js"]
+CMD ["sh", "-c", "pnpm --filter @erp/database db:deploy && pnpm --filter @erp/database db:seed && exec node --enable-source-maps apps/api/dist/main.js"]

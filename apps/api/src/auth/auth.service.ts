@@ -158,6 +158,9 @@ export class AuthService {
 
   /** Always succeeds from the caller's view, so it cannot be used to find accounts. */
   async forgotPassword(email: string): Promise<void> {
+    if (this.env.MAIL_PROVIDER === "disabled") {
+      throw new AppException("EMAIL_DISABLED", "Password reset by email isn't available yet. Please contact the store.", 503);
+    }
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user || user.deletedAt || user.status !== "ACTIVE") return;
     const token = randomBytes(32).toString("base64url");
