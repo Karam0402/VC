@@ -6,7 +6,8 @@ const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
 const config: NextConfig = {
   reactStrictMode: true,
   // Self-contained server for the Docker image (infrastructure/docker/web.Dockerfile).
-  output: "standalone",
+  // Vercel builds its own output; the Docker image needs the standalone server.
+  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../../.."),
   poweredByHeader: false,
   transpilePackages: ["@erp/api-client", "@erp/shared-types", "@erp/ui", "@erp/validation"],
