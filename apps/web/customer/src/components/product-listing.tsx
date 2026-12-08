@@ -7,13 +7,17 @@ import { ProductGrid } from "./product-card";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
+// Diets the API accepts; a stale or hand-typed ?diet= value is dropped instead of breaking the page.
+const DIETS = new Set(["VEG", "EGG", "NON_VEG"]);
 const PASS = ["q", "diet", "sort", "minPrice", "maxPrice", "featured", "recommended", "customCake", "tag", "page"] as const;
 
 export function queryFrom(sp: SearchParams, fixed: ProductQuery = {}): ProductQuery {
   const q: ProductQuery = { pageSize: 24, ...fixed };
   for (const k of PASS) {
     const v = sp[k];
-    if (typeof v === "string" && v) (q as Record<string, string>)[k] = v;
+    if (typeof v !== "string" || !v) continue;
+    if (k === "diet" && !DIETS.has(v)) continue;
+    (q as Record<string, string>)[k] = v;
   }
   if (q.q && !sp.sort) q.sort = "relevance";
   return q;
