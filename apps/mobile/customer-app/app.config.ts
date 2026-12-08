@@ -6,14 +6,14 @@ import type { ExpoConfig } from "expo/config";
  */
 const config: ExpoConfig = {
   name: process.env.EXPO_PUBLIC_STORE_NAME ?? "Velvet Crust",
-  slug: "food-bakery-customer",
+  slug: "velvet-crust",
   scheme: "bakery",
   version: "0.1.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
   platforms: ["android", "ios"],
   ios: {
-    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.example.bakery",
+    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.velvetcrust.app",
     supportsTablet: false,
     infoPlist: {
       NSPhotoLibraryUsageDescription: "Choose a reference photo for your custom cake.",
@@ -22,7 +22,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: process.env.ANDROID_PACKAGE ?? "com.example.bakery",
+    package: process.env.ANDROID_PACKAGE ?? "com.velvetcrust.app",
     // FCM: download google-services.json from Firebase and point this at it (not committed).
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
     permissions: ["POST_NOTIFICATIONS", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
