@@ -209,4 +209,10 @@ describe("MSG91 SMS provider", () => {
     expect(() => loadEnv({ ...base, SMS_PROVIDER: "msg91" })).toThrow(/MSG91_AUTH_KEY/);
     expect(loadEnv({ ...base, SMS_PROVIDER: "msg91", MSG91_AUTH_KEY: "k", MSG91_TEMPLATE_ID: "t" }).SMS_PROVIDER).toBe("msg91");
   });
+
+  it("can start in production with SMS and email switched off", () => {
+    const base = { DATABASE_URL: "postgresql://x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", NODE_ENV: "production" };
+    const env = loadEnv({ ...base, SMS_PROVIDER: "disabled", MAIL_PROVIDER: "disabled" });
+    expect([env.SMS_PROVIDER, env.MAIL_PROVIDER]).toEqual(["disabled", "disabled"]);
+  });
 });

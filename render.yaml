@@ -1,0 +1,67 @@
+# Render Blueprint (free plan): the API and Redis (Key Value), in Singapore, Render's
+# closest region to India. The database is on Neon's free plan (Render's free Postgres is
+# deleted after 30 days), and the shop and admin websites run on Vercel.
+# Step-by-step guide: docs/setup/DEPLOY-VERCEL-RENDER.md
+#
+# Values marked `sync: false` are asked for once, when the Blueprint is first created
+# in the Render dashboard. Never put real secrets in this file.
+
+services:
+  - type: web
+    name: velvetcrust-api
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/render.Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: free
+    healthCheckPath: /api/v1/health/live
+    domains:
+      - api.velvetcrust.in
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      # Neon connection string (Neon dashboard → Connect), ending in ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: velvetcrust-redis
+          property: connectionString
+      - key: CORS_ORIGINS
+        value: https://velvetcrust.in,https://www.velvetcrust.in,https://admin.velvetcrust.in
+      - key: TRUST_PROXY
+        value: "true"
+      - key: JOBS_ENABLED
+        value: "true"
+      - key: PASSWORD_RESET_URL
+        value: https://velvetcrust.in/reset-password
+      - key: MAIL_FROM
+        value: Velvet Crust <no-reply@velvetcrust.in>
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: OTP_HASH_SECRET
+        generateValue: true
+      # Phone OTP sign-in and email start switched off ("disabled"). To turn them on later,
+      # set SMS_PROVIDER=msg91 with MSG91_AUTH_KEY and MSG91_TEMPLATE_ID, and MAIL_PROVIDER=smtp
+      # with SMTP_URL, in the Render dashboard (and NEXT_PUBLIC_PHONE_LOGIN=true on the Vercel shop).
+      # Render's free plan blocks SMTP ports, so email needs a paid plan or an HTTP email API.
+      - key: SMS_PROVIDER
+        value: disabled
+      - key: MAIL_PROVIDER
+        value: disabled
+      # First owner account for the admin, created by the seed on the first start.
+      - key: SEED_OWNER_EMAIL
+        sync: false
+      - key: SEED_OWNER_PHONE
+        sync: false
+      - key: SEED_OWNER_PASSWORD
+        sync: false
+
+  - type: keyvalue
+    name: velvetcrust-redis
+    region: singapore
+    plan: free
+    ipAllowList: [] # only reachable from the API inside Render

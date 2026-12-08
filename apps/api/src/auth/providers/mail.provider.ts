@@ -26,6 +26,13 @@ export class ConsoleMailProvider implements MailProvider {
   }
 }
 
+/** MAIL_PROVIDER=disabled: no email service yet. Sending fails (callers record or report it). */
+export class DisabledMailProvider implements MailProvider {
+  async send(): Promise<void> {
+    throw new Error("Email sending is not set up (MAIL_PROVIDER=disabled)");
+  }
+}
+
 /** Any SMTP service, configured by SMTP_URL. */
 @Injectable()
 export class SmtpMailProvider implements MailProvider {
