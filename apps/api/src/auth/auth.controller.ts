@@ -27,6 +27,8 @@ import type { ClientInfo } from "./token.service";
 import { TokenService } from "./token.service";
 
 export const REFRESH_COOKIE = "erp_rt";
+/** The back office keeps its own refresh cookie (see refreshCookie). */
+export const ADMIN_REFRESH_COOKIE = "erp_rt_admin";
 const REFRESH_COOKIE_PATH = "/api/v1/auth";
 const STRICT = { default: { limit: 10, ttl: 60_000 } };
 
@@ -34,6 +36,16 @@ function clientInfo(req: Request): ClientInfo {
   const raw = req.header("x-client-platform")?.toUpperCase();
   const platform = raw === "ANDROID" || raw === "IOS" || raw === "WEB" ? (raw as DevicePlatform) : null;
   return { platform, userAgent: req.header("user-agent") ?? null, ipAddress: req.ip ?? null };
+}
+
+/**
+ * Cookies are shared across ports, so on one host (localhost:3000 shop and localhost:3001 admin, or any
+ * setup where both sites share a domain) a shop sign-in would overwrite the admin's refresh cookie and the
+ * admin's next token refresh would silently become that customer. The admin sends `X-Client-App: admin`
+ * and gets a cookie of its own.
+ */
+export function refreshCookie(req: Request): string {
+  return req.header("x-client-app")?.toLowerCase() === "admin" ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE;
 }
 
 /** Mobile apps keep the refresh token in secure storage; browsers get an httpOnly cookie. */
@@ -55,7 +67,7 @@ export class AuthController {
     const { tokens } = result;
     const native = isNativeApp(req);
     if (!native) {
-      res.cookie(REFRESH_COOKIE, tokens.refreshToken, {
+      res.cookie(refreshCookie(req), tokens.refreshToken, {
         httpOnly: true,
         secure: req.secure || process.env.NODE_ENV === "production",
         sameSite: "strict",
@@ -128,28 +140,28 @@ export class AuthController {
   @ApiZodBody(refreshSchema)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Body(new ZodPipe(refreshSchema)) body: z.infer<typeof refreshSchema>) {
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
-    const token = body.refreshToken ?? cookies[REFRESH_COOKIE];
+    const token = body.refreshToken ?? cookies[refreshCookie(req)];
     if (!token) throw AppException.unauthenticated("Sign in to continue");
     try {
       return this.respond(req, res, { tokens: await this.tokens.rotate(token, clientInfo(req)) });
     } catch (err) {
-      res.clearCookie(REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH });
+      res.clearCookie(refreshCookie(req), { path: REFRESH_COOKIE_PATH });
       throw err;
     }
   }
 
   @Post("logout")
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@CurrentUser() user: AuthContext, @Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @CurrentUser() user: AuthContext, @Res({ passthrough: true }) res: Response) {
     await this.tokens.revoke(user.sessionId);
-    res.clearCookie(REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH });
+    res.clearCookie(refreshCookie(req), { path: REFRESH_COOKIE_PATH });
   }
 
   @Post("logout-all")
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logoutAll(@CurrentUser() user: AuthContext, @Res({ passthrough: true }) res: Response) {
+  async logoutAll(@Req() req: Request, @CurrentUser() user: AuthContext, @Res({ passthrough: true }) res: Response) {
     await this.tokens.revokeAll(user.userId);
-    res.clearCookie(REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH });
+    res.clearCookie(refreshCookie(req), { path: REFRESH_COOKIE_PATH });
   }
 
   @Public()
