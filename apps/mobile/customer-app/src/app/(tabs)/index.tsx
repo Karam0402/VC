@@ -45,7 +45,13 @@ export default function Home() {
     <SafeAreaView style={s.screen} edges={["top"]}>
       <ScrollView refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary[500]} />} contentContainerStyle={{ paddingBottom: 32, gap: 24 }}>
         <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
-          <Text style={[s.h1, { color: colors.chocolate[500] }]}>{Constants.expoConfig?.name}</Text>
+          <View style={st.brand}>
+            <Image source={require("../../../assets/logo.png")} style={st.logo} accessibilityIgnoresInvertColors />
+            <View>
+              <Text style={st.brandName}>{Constants.expoConfig?.name}</Text>
+              <Text style={st.brandTag}>HOMEMADE BAKERY</Text>
+            </View>
+          </View>
           <Pressable testID="home-search" accessibilityRole="search" onPress={() => router.push("/search")} style={st.search}>
             <Text style={{ color: colors.neutral[400] }}>Search cakes, snacks, meals…</Text>
           </Pressable>
@@ -124,6 +130,10 @@ export default function Home() {
 }
 
 const st = StyleSheet.create({
+  brand: { flexDirection: "row", alignItems: "center", gap: 12 },
+  logo: { width: 52, height: 52, borderRadius: 26 },
+  brandName: { fontSize: 22, fontWeight: "800", color: colors.chocolate[700], letterSpacing: -0.3 },
+  brandTag: { fontSize: 11, fontWeight: "600", color: colors.neutral[500], letterSpacing: 1.6 },
   search: { borderWidth: 1, borderColor: colors.neutral[200], backgroundColor: colors.neutral[50], borderRadius: radius.full, paddingHorizontal: 16, paddingVertical: 12 },
   catCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.cream[200], overflow: "hidden", alignItems: "center", justifyContent: "center" },
   banner: { width: 320, aspectRatio: 16 / 8, borderRadius: radius.xl, overflow: "hidden", backgroundColor: colors.cream[200] },
