@@ -1,7 +1,9 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
-const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:4000";
+// On Vercel the live API is the default, so the projects need no settings to build.
+const ON_VERCEL = Boolean(process.env.VERCEL);
+const API_ORIGIN = process.env.API_ORIGIN ?? (ON_VERCEL ? "https://api.velvetcrust.in" : "http://localhost:4000");
 
 const config: NextConfig = {
   reactStrictMode: true,
