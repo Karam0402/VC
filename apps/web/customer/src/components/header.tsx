@@ -23,7 +23,13 @@ function SearchBox({ className = "" }: { className?: string }) {
       <label className="sr-only" htmlFor="site-search">
         Search cakes, snacks and meals
       </label>
-      <input id="site-search" className="input rounded-full bg-stone-50" placeholder="Search cakes, snacks, meals…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="relative">
+        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-stone-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input id="site-search" className="input rounded-full border-stone-200 bg-stone-100/70 pl-10 shadow-none focus:bg-white" placeholder="Search cakes, snacks, meals…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
     </form>
   );
 }
@@ -37,20 +43,26 @@ export function Header() {
     { href: "/cakes/custom", label: "Custom cake" },
   ];
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
-        <Link href="/" className="font-display text-xl font-bold text-choco-500">
-          {STORE_NAME}
+    <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
+      <div className="bg-ink-900 px-4 py-2 text-center text-xs font-medium text-white/85">
+        <span className="hidden sm:inline">Baked fresh every morning · </span>Order online for <span className="text-brand-300">delivery or pickup</span>
+      </div>
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4">
+        <Link href="/" className="flex items-center gap-2.5">
+          <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-base font-bold text-white shadow-[0_4px_12px_-2px_rgb(242_111_29/0.45)]">
+            {STORE_NAME.slice(0, 1)}
+          </span>
+          <span className="text-base font-bold tracking-tight whitespace-nowrap text-stone-900 sm:text-lg">{STORE_NAME}</span>
         </Link>
         <nav className="hidden gap-1 md:flex" aria-label="Main">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={`rounded-lg px-3 py-2 text-sm font-medium ${path.startsWith(n.href) ? "bg-brand-50 text-brand-700" : "text-stone-700 hover:bg-stone-100"}`}>
+            <Link key={n.href} href={n.href} className={`relative rounded-lg px-3 py-2 text-[15px] font-medium transition ${path.startsWith(n.href) ? "text-brand-700" : "text-stone-600 hover:text-stone-900"}`}>
               {n.label}
             </Link>
           ))}
         </nav>
         <Suspense>
-          <SearchBox className="ml-auto hidden w-72 sm:block" />
+          <SearchBox className="ml-auto hidden w-80 sm:block" />
         </Suspense>
         <div className="ml-auto flex items-center gap-1 sm:ml-0">
           <CartBadge />
@@ -65,7 +77,7 @@ export function Header() {
               </Link>
             </>
           ) : status === "signedOut" ? (
-            <Link href="/login" className="btn-primary">
+            <Link href="/login" className="btn-primary ml-1 rounded-full px-5">
               Sign in
             </Link>
           ) : (
