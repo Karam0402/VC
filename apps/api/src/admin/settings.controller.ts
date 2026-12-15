@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import { Prisma } from "@erp/database";
+import { fromJson, Prisma, toJson } from "@erp/database";
 import { gstStateCode, INDIAN_STATES, PERMISSIONS } from "@erp/shared-types";
 import {
   branchSchema,
@@ -111,8 +111,8 @@ export class AdminSettingsController {
         ...rest,
         ...(loyaltyPointsPerRupee !== undefined ? { loyaltyPointsPerRupee: new Prisma.Decimal(loyaltyPointsPerRupee) } : {}),
         ...(loyaltyPointValue !== undefined ? { loyaltyPointValue: new Prisma.Decimal(loyaltyPointValue) } : {}),
-        ...(paymentConfig ? { paymentConfig: { ...(s.paymentConfig as object), ...paymentConfig } } : {}),
-        ...(invoiceConfig ? { invoiceConfig: { ...(s.invoiceConfig as object), ...invoiceConfig } } : {}),
+        ...(paymentConfig ? { paymentConfig: toJson({ ...fromJson<object>(s.paymentConfig, {}), ...paymentConfig }) } : {}),
+        ...(invoiceConfig ? { invoiceConfig: toJson({ ...fromJson<object>(s.invoiceConfig, {}), ...invoiceConfig }) } : {}),
       },
     });
     await this.audit.log({ actorId: auth.userId, action: "settings.update", entityType: "business_settings", entityId: s.id, before: presentSettings(s), after: presentSettings(updated) });
@@ -206,7 +206,7 @@ export class AdminSettingsController {
           name: body.name,
           code: body.code,
           isActive: body.isActive,
-          printerConfig: { paperWidthMm: body.paperWidthMm },
+          printerConfig: toJson({ paperWidthMm: body.paperWidthMm }),
         },
       });
       await this.audit.log({
@@ -261,10 +261,10 @@ export class AdminSettingsController {
           ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
           ...(body.paperWidthMm !== undefined
             ? {
-                printerConfig: {
-                  ...(t.printerConfig as object),
+                printerConfig: toJson({
+                  ...fromJson<object>(t.printerConfig, {}),
                   paperWidthMm: body.paperWidthMm,
-                },
+                }),
               }
             : {}),
         },

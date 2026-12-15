@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Logger, Param, ParseUUIDPipe, Post, Put, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import { Prisma } from "@erp/database";
+import { Prisma, toJson } from "@erp/database";
 import { PERMISSIONS } from "@erp/shared-types";
 import { alertSettingsSchema, broadcastSchema, pagination } from "@erp/validation";
 import { randomUUID } from "node:crypto";
@@ -65,8 +65,8 @@ export class NotificationsController {
   async audienceSize(@Param("audience") audience: string) {
     if (!(audience in AUDIENCE)) throw AppException.notFound("Audience");
     const [r] = await this.prisma.$queryRaw<Array<{ customers: bigint; with_app: bigint }>>`
-      SELECT COUNT(*) AS customers, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = u.id)) AS with_app
-      FROM users u WHERE ${this.audience(audience as Audience)}`;
+      SELECT COUNT(*) AS customers, SUM(CASE WHEN dt.has_app = 1 THEN 1 ELSE 0 END) AS with_app
+      FROM users u OUTER APPLY (SELECT TOP 1 1 AS has_app FROM device_tokens d WHERE d.user_id = u.id) dt WHERE ${this.audience(audience as Audience)}`;
     return { data: { audience, label: AUDIENCE[audience as Audience], customers: Number(r?.customers ?? 0), withApp: Number(r?.with_app ?? 0) } };
   }
 
@@ -81,14 +81,14 @@ export class NotificationsController {
     const recipients = b.channels.includes("IN_APP")
       ? await this.prisma.$executeRaw`
           INSERT INTO notifications (id, user_id, channel, type, title, body, data, status, sent_at, created_at)
-          SELECT gen_random_uuid(), u.id, 'IN_APP', 'PROMOTION', ${b.title}, ${b.body}, ${JSON.stringify(data)}::jsonb, 'SENT', now(), now()
+          SELECT LOWER(CONVERT(NVARCHAR(36), NEWID())), u.id, 'IN_APP', 'PROMOTION', ${b.title}, ${b.body}, ${JSON.stringify(data)}, 'SENT', SYSUTCDATETIME(), SYSUTCDATETIME()
           FROM users u WHERE ${who}`
       : Number((await this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(*) AS n FROM users u WHERE ${who}`)[0]?.n ?? 0);
     if (!recipients) throw new AppException("NO_RECIPIENTS", "No customers match this audience", 422);
     let pushRow: string | null = null;
     if (b.channels.includes("PUSH")) {
       // One row for the whole push send; it is updated when the background send finishes.
-      pushRow = (await this.prisma.notification.create({ data: { userId: null, audience: b.audience, channel: "PUSH", type: "PROMOTION", title: b.title, body: b.body, data, status: "QUEUED" } })).id;
+      pushRow = (await this.prisma.notification.create({ data: { userId: null, audience: b.audience, channel: "PUSH", type: "PROMOTION", title: b.title, body: b.body, data: toJson(data), status: "QUEUED" } })).id;
       const id = pushRow;
       const ids = (await this.prisma.$queryRaw<Array<{ id: string }>>`SELECT u.id FROM users u WHERE ${who} AND EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = u.id)`).map((r) => r.id);
       void this.notify
@@ -107,12 +107,12 @@ export class NotificationsController {
   @ApiZodQuery(pagination)
   async broadcasts(@Query(new ZodPipe(pagination)) q: z.infer<typeof pagination>) {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; title: string; body: string; audience: string; sent_at: Date; inbox: bigint; read: bigint; push: string | null; push_status: string | null }>>`
-      SELECT n.data ->> 'broadcastId' AS id, MAX(n.title) AS title, MAX(n.body) AS body, MAX(n.data ->> 'audience') AS audience, MIN(n.created_at) AS sent_at,
-             COUNT(*) FILTER (WHERE n.channel = 'IN_APP') AS inbox, COUNT(*) FILTER (WHERE n.channel = 'IN_APP' AND n.read_at IS NOT NULL) AS read,
-             MAX(n.provider_message_id) FILTER (WHERE n.channel = 'PUSH') AS push, MAX(n.status::text) FILTER (WHERE n.channel = 'PUSH') AS push_status
-      FROM notifications n WHERE n.type = 'PROMOTION' AND n.data ? 'broadcastId'
-      GROUP BY 1 ORDER BY 5 DESC LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`;
-    const total = await this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(DISTINCT data ->> 'broadcastId') AS n FROM notifications WHERE type = 'PROMOTION' AND data ? 'broadcastId'`;
+      SELECT JSON_VALUE(n.data, '$.broadcastId') AS id, MAX(CAST(n.title AS NVARCHAR(4000))) AS title, MAX(CAST(n.body AS NVARCHAR(4000))) AS body, MAX(JSON_VALUE(n.data, '$.audience')) AS audience, MIN(n.created_at) AS sent_at,
+             SUM(CASE WHEN n.channel = 'IN_APP' THEN 1 ELSE 0 END) AS inbox, SUM(CASE WHEN n.channel = 'IN_APP' AND n.read_at IS NOT NULL THEN 1 ELSE 0 END) AS [read],
+             MAX(CASE WHEN n.channel = 'PUSH' THEN n.provider_message_id END) AS push, MAX(CASE WHEN n.channel = 'PUSH' THEN n.status END) AS push_status
+      FROM notifications n WHERE n.type = 'PROMOTION' AND JSON_VALUE(n.data, '$.broadcastId') IS NOT NULL
+      GROUP BY JSON_VALUE(n.data, '$.broadcastId') ORDER BY 5 DESC OFFSET ${(q.page - 1) * q.pageSize} ROWS FETCH NEXT ${q.pageSize} ROWS ONLY`;
+    const total = await this.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT COUNT(DISTINCT JSON_VALUE(data, '$.broadcastId')) AS n FROM notifications WHERE type = 'PROMOTION' AND JSON_VALUE(data, '$.broadcastId') IS NOT NULL`;
     return {
       data: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, audience: r.audience, audienceLabel: AUDIENCE[r.audience as Audience] ?? r.audience, sentAt: r.sent_at, inbox: Number(r.inbox), read: Number(r.read), push: r.push_status ? { status: r.push_status, result: r.push } : null })),
       meta: pageMeta(q.page, q.pageSize, Number(total[0]?.n ?? 0)),
@@ -124,14 +124,14 @@ export class NotificationsController {
     const month = Number(istDate().slice(5, 7));
     const bought = (since: Prisma.Sql | null) => Prisma.sql`(EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = u.id AND o.placed_at IS NOT NULL AND o.status <> 'CANCELLED' ${since ? Prisma.sql`AND o.placed_at >= ${since}` : Prisma.empty})
       OR EXISTS (SELECT 1 FROM pos_sales s WHERE s.customer_id = u.id AND s.status IN ('COMPLETED', 'REFUNDED') ${since ? Prisma.sql`AND s.completed_at >= ${since}` : Prisma.empty}))`;
-    const days = (d: number) => Prisma.sql`now() - make_interval(days => ${d})`;
+    const days = (d: number) => Prisma.sql`DATEADD(day, -${d}, SYSUTCDATETIME())`;
     const filter: Record<Audience, Prisma.Sql> = {
       ALL_CUSTOMERS: Prisma.empty,
       ORDERED_LAST_30_DAYS: Prisma.sql`AND ${bought(days(30))}`,
       NOT_ORDERED_60_DAYS: Prisma.sql`AND ${bought(null)} AND NOT ${bought(days(60))}`,
-      BIRTHDAY_THIS_MONTH: Prisma.sql`AND EXTRACT(MONTH FROM u.date_of_birth) = ${month}`,
+      BIRTHDAY_THIS_MONTH: Prisma.sql`AND MONTH(u.date_of_birth) = ${month}`,
     };
-    return Prisma.sql`u.type = 'CUSTOMER' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.promo_opt_in ${filter[a]}`;
+    return Prisma.sql`u.type = 'CUSTOMER' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.promo_opt_in = 1 ${filter[a]}`;
   }
 }
 

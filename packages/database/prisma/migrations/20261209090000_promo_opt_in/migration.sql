@@ -1,1 +1,0 @@
-ALTER TABLE "users" ADD COLUMN "promo_opt_in" BOOLEAN NOT NULL DEFAULT true;

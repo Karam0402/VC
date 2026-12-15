@@ -17,7 +17,7 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().default(4000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  DATABASE_URL: z.string().url(),
+  DATABASE_URL: z.string().min(1), // ODBC connection string for SQL Server
   REDIS_URL: z.string().url(),
   CORS_ORIGINS: csv, // e.g. https://shop.example.com,https://admin.example.com
   TRUST_PROXY: bool.default(false),
@@ -34,12 +34,12 @@ export const envSchema = z.object({
 
   // Real providers are plugged in once the business picks a DLT-registered SMS
   // gateway and an email service (see docs/ROADMAP.md). Console is dev/test only.
-  SMS_PROVIDER: z.enum(["console", "msg91"]).default("console"),
+  SMS_PROVIDER: z.enum(["console", "msg91", "disabled"]).default("console"),
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_TEMPLATE_ID: z.string().optional(), // DLT-approved OTP template (flow) id
   MSG91_OTP_VAR: z.string().default("otp"), // the template's variable that holds the code
   MSG91_SENDER: z.string().optional(), // 6-letter DLT sender id, if the template doesn't fix one
-  MAIL_PROVIDER: z.enum(["console", "smtp"]).default("console"),
+  MAIL_PROVIDER: z.enum(["console", "smtp", "disabled"]).default("console"),
   SMTP_URL: z.string().optional(), // smtps://user:password@smtp.example.com:465 (any SMTP service: SES, Zoho, Gmail Workspace…)
   MAIL_FROM: z.string().default("Food & Bakery ERP <no-reply@localhost>"),
 

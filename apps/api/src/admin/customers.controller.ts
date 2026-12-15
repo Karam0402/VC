@@ -32,19 +32,23 @@ export class AdminCustomersController {
   async list(@Query(new ZodPipe(customerQuerySchema)) q: z.infer<typeof customerQuerySchema>) {
     const term = q.q ? `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null;
     const where = Prisma.sql`u.type = 'CUSTOMER' AND u.deleted_at IS NULL
-      ${q.status ? Prisma.sql`AND u.status = ${q.status}::"AccountStatus"` : Prisma.empty}
-      ${term ? Prisma.sql`AND (u.full_name ILIKE ${term} OR u.phone ILIKE ${term} OR u.email ILIKE ${term})` : Prisma.empty}`;
-    const order = q.sort === "spent" ? Prisma.sql`spent DESC NULLS LAST` : q.sort === "orders" ? Prisma.sql`orders DESC` : Prisma.sql`u.created_at DESC`;
+      ${q.status ? Prisma.sql`AND u.status = ${q.status}` : Prisma.empty}
+      ${term ? Prisma.sql`AND (u.full_name LIKE ${term} ESCAPE '\\' OR u.phone LIKE ${term} ESCAPE '\\' OR u.email LIKE ${term} ESCAPE '\\')` : Prisma.empty}`;
+    const order =
+      q.sort === "spent" ? Prisma.sql`CASE WHEN x.spent IS NULL THEN 1 ELSE 0 END, x.spent DESC` : q.sort === "orders" ? Prisma.sql`x.orders DESC` : Prisma.sql`x.created_at DESC`;
     const [rows, count] = await Promise.all([
       this.prisma.$queryRaw<Row[]>`
-        SELECT u.id, u.full_name, u.phone, u.email, u.status::text AS status, u.loyalty_balance, u.created_at, u.last_login_at,
-               count(o.id) FILTER (WHERE o.status <> 'CANCELLED' AND o.placed_at IS NOT NULL) AS orders,
-               sum(o.grand_total - o.amount_refunded) FILTER (WHERE o.status <> 'CANCELLED' AND o.placed_at IS NOT NULL) AS spent,
-               max(o.placed_at) AS last_order_at
-        FROM users u LEFT JOIN orders o ON o.customer_id = u.id
-        WHERE ${where}
-        GROUP BY u.id ORDER BY ${order}, u.id
-        LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
+        SELECT x.* FROM (
+          SELECT u.id, u.full_name, u.phone, u.email, u.status, u.loyalty_balance, u.created_at, u.last_login_at,
+                 SUM(CASE WHEN o.status <> 'CANCELLED' AND o.placed_at IS NOT NULL THEN 1 ELSE 0 END) AS orders,
+                 SUM(CASE WHEN o.status <> 'CANCELLED' AND o.placed_at IS NOT NULL THEN o.grand_total - o.amount_refunded END) AS spent,
+                 MAX(o.placed_at) AS last_order_at
+          FROM users u LEFT JOIN orders o ON o.customer_id = u.id
+          WHERE ${where}
+          GROUP BY u.id, u.full_name, u.phone, u.email, u.status, u.loyalty_balance, u.created_at, u.last_login_at
+        ) x
+        ORDER BY ${order}, x.id
+        OFFSET ${(q.page - 1) * q.pageSize} ROWS FETCH NEXT ${q.pageSize} ROWS ONLY`,
       this.prisma.$queryRaw<[{ n: bigint }]>`SELECT count(*) AS n FROM users u WHERE ${where}`,
     ]);
     return {
@@ -103,8 +107,8 @@ export class AdminCustomersController {
     const balance = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`
         UPDATE users SET loyalty_balance = loyalty_balance + ${body.points}
-        WHERE id = ${id}::uuid AND type = 'CUSTOMER' AND deleted_at IS NULL AND loyalty_balance + ${body.points} >= 0
-        RETURNING loyalty_balance`;
+        OUTPUT inserted.loyalty_balance
+        WHERE id = ${id} AND type = 'CUSTOMER' AND deleted_at IS NULL AND loyalty_balance + ${body.points} >= 0`;
       if (!rows[0]) {
         const exists = await tx.user.count({ where: { id, type: "CUSTOMER", deletedAt: null } });
         if (!exists) throw AppException.notFound("Customer");

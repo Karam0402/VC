@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { NotificationChannel, OrderStatus } from "@erp/database";
+import { toJson, type NotificationChannel, type OrderStatus } from "@erp/database";
 import { GoogleAuth } from "google-auth-library";
 import { ENV, type Env } from "../config/env";
 import { PrismaService } from "../common/prisma.service";
@@ -59,7 +59,7 @@ export class NotificationService {
 
     for (const channel of channels) {
       const row = await this.prisma.notification.create({
-        data: { userId: order.customer.id, channel, type: "ORDER_STATUS", title, body, data, status: channel === "IN_APP" ? "SENT" : "QUEUED", sentAt: channel === "IN_APP" ? new Date() : null },
+        data: { userId: order.customer.id, channel, type: "ORDER_STATUS", title, body, data: toJson(data), status: channel === "IN_APP" ? "SENT" : "QUEUED", sentAt: channel === "IN_APP" ? new Date() : null },
       });
       if (channel === "IN_APP") continue;
       try {

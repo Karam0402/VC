@@ -26,6 +26,10 @@ export class OtpService {
   }
 
   async send(target: string, purpose: OtpPurpose, ipAddress: string | null): Promise<{ expiresIn: number; resendIn: number }> {
+    // SMS_PROVIDER=disabled: a live site without an SMS provider yet (no OTPs are created or logged).
+    if (this.env.SMS_PROVIDER === "disabled") {
+      throw new AppException("SMS_DISABLED", "Sign-in with a mobile number isn't available yet. Please use email or Google.", 503);
+    }
     if (this.env.RATE_LIMIT_ENABLED) {
       if ((await this.redis.exists(`otp:cooldown:${target}`)) === 1) {
         throw AppException.tooManyRequests("Please wait before requesting another code", RESEND_COOLDOWN_SECONDS);

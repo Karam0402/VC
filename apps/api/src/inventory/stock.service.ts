@@ -65,12 +65,11 @@ export class StockService {
   async syncFinishedItems(client: Tx | PrismaService = this.prisma): Promise<number> {
     return client.$executeRaw`
       INSERT INTO inventory_items (id, kind, name, sku, unit, product_variant_id, is_perishable, created_at, updated_at)
-      SELECT gen_random_uuid(), 'FINISHED_PRODUCT', p.name || ' (' || v.name || ')', v.sku, 'PIECE', v.id, true, now(), now()
+      SELECT LOWER(CONVERT(NVARCHAR(36), NEWID())), 'FINISHED_PRODUCT', CONCAT(p.name, ' (', v.name, ')'), v.sku, 'PIECE', v.id, 1, SYSUTCDATETIME(), SYSUTCDATETIME()
       FROM product_variants v
       JOIN products p ON p.id = v.product_id
-      LEFT JOIN inventory_items i ON i.product_variant_id = v.id
-      WHERE v.track_stock AND v.deleted_at IS NULL AND i.id IS NULL
-      ON CONFLICT DO NOTHING`;
+      WHERE v.track_stock = 1 AND v.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM inventory_items i WITH (UPDLOCK, HOLDLOCK) WHERE i.product_variant_id = v.id OR i.sku = v.sku)`;
   }
 
   /**
@@ -84,10 +83,10 @@ export class StockService {
              l.quantity_on_hand - COALESCE((
                SELECT SUM(b.quantity_remaining) FROM stock_batches b
                WHERE b.branch_id = l.branch_id AND b.inventory_item_id = l.inventory_item_id
-                 AND b.quantity_remaining > 0 AND (b.is_quarantined OR b.expires_at <= ${now})
+                 AND b.quantity_remaining > 0 AND (b.is_quarantined = 1 OR b.expires_at <= ${now})
              ), 0) AS available
       FROM stock_levels l
-      WHERE l.branch_id = ${branchId}::uuid AND l.inventory_item_id IN (${Prisma.join(itemIds.map((id) => Prisma.sql`${id}::uuid`))})`;
+      WHERE l.branch_id = ${branchId} AND l.inventory_item_id IN (${Prisma.join(itemIds)})`;
     for (const r of rows) out.set(r.id, Prisma.Decimal.max(ZERO, D(r.available)));
     return out;
   }
@@ -117,7 +116,7 @@ export class StockService {
     // Lock the balance row first so concurrent removals queue up behind each other.
     await tx.stockLevel.upsert({ where: { branchId_inventoryItemId: { branchId: input.branchId, inventoryItemId: item.id } }, create: { branchId: input.branchId, inventoryItemId: item.id }, update: {} });
     const [level] = await tx.$queryRaw<Array<{ quantity_on_hand: Prisma.Decimal }>>`
-      SELECT quantity_on_hand FROM stock_levels WHERE branch_id = ${input.branchId}::uuid AND inventory_item_id = ${item.id}::uuid FOR UPDATE`;
+      SELECT quantity_on_hand FROM stock_levels WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE branch_id = ${input.branchId} AND inventory_item_id = ${item.id}`;
     const onHand = D(level!.quantity_on_hand);
 
     const batches = await tx.stockBatch.findMany({

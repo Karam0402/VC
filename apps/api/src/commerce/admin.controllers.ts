@@ -58,9 +58,9 @@ export class AdminOrdersController {
     };
     // Date and search each use OR, so they are combined with AND rather than one replacing the other.
     if (q.q) {
-      // Prisma passes "contains" text straight into LIKE, so % and _ are escaped to be searched as typed.
-      const text = q.q.replace(/[\\%_]/g, (c) => `\\${c}`);
-      where.AND = [{ OR: [{ orderNumber: { contains: text, mode: "insensitive" } }, await this.customerMatch(text)] }];
+      // Prisma passes "contains" text straight into LIKE, so % _ and [ are bracketed to be searched as typed (SQL Server).
+      const text = q.q.replace(/[[%_]/g, (c) => `[${c}]`);
+      where.AND = [{ OR: [{ orderNumber: { contains: text } }, await this.customerMatch(text)] }];
     }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize, include: { customer: { select: { fullName: true, phone: true } }, deliverySlot: { select: { label: true } }, _count: { select: { items: true } } } }),
@@ -81,8 +81,8 @@ export class AdminOrdersController {
     const cap = 1000;
     const like = `%${text}%`;
     const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM users WHERE phone LIKE ${like} UNION SELECT id FROM users WHERE full_name ILIKE ${like} LIMIT ${cap + 1}`;
-    if (rows.length > cap) return { customer: { OR: [{ phone: { contains: text } }, { fullName: { contains: text, mode: "insensitive" } }] } };
+      SELECT TOP (${cap + 1}) id FROM (SELECT id FROM users WHERE phone LIKE ${like} UNION SELECT id FROM users WHERE full_name LIKE ${like}) m`;
+    if (rows.length > cap) return { customer: { OR: [{ phone: { contains: text } }, { fullName: { contains: text } }] } };
     return { customerId: { in: rows.map((r) => r.id) } };
   }
 
@@ -162,7 +162,7 @@ export class AdminCouponsController {
   @Get()
   @ApiZodQuery(pagination)
   async list(@Query(new ZodPipe(pagination)) q: z.infer<typeof pagination>) {
-    const where: Prisma.CouponWhereInput = { deletedAt: null, ...(q.q ? { OR: [{ code: { contains: q.q, mode: "insensitive" } }, { title: { contains: q.q, mode: "insensitive" } }] } : {}) };
+    const where: Prisma.CouponWhereInput = { deletedAt: null, ...(q.q ? { OR: [{ code: { contains: q.q } }, { title: { contains: q.q } }] } : {}) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.coupon.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize, include: { products: true, categories: true } }),
       this.prisma.coupon.count({ where }),

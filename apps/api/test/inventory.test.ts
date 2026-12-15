@@ -57,7 +57,7 @@ beforeAll(async () => {
   await t.http.patch("/api/v1/admin/store").set(bearer(owner)).send({ latitude: 18.5204, longitude: 73.8567, acceptsOnlineOrders: true, deliveryEnabled: true, pickupEnabled: true, deliveryRadiusKm: 10, minOrderValue: "0.00", pickupLeadMinutes: 0 }).expect(200);
   await t.http.put("/api/v1/admin/store/hours").set(bearer(owner)).send({ days: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, opensAt: "00:00", closesAt: "23:59" })) }).expect(200);
   const settings = await t.prisma.businessSettings.findFirstOrThrow();
-  await t.prisma.businessSettings.update({ where: { id: settings.id }, data: { paymentConfig: { cod: true, online: true }, pricesIncludeTax: true } });
+  await t.prisma.businessSettings.update({ where: { id: settings.id }, data: { paymentConfig: JSON.stringify({ cod: true, online: true }), pricesIncludeTax: true } });
 });
 afterAll(() => t.close());
 

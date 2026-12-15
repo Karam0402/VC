@@ -2,6 +2,8 @@ import { formatPhone } from "@erp/api-client";
 import { emailLoginSchema, requestOtpSchema, verifyOtpSchema } from "@erp/validation";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import Constants from "expo-constants";
+import { Image } from "expo-image";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Button, Chip, Field, FormError, s } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -75,6 +77,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+        <Image source={require("../../assets/logo.png")} style={{ width: 96, height: 96, borderRadius: 48, alignSelf: "center" }} accessibilityLabel={Constants.expoConfig?.name ?? "Logo"} />
         <Text style={s.h1}>Sign in or create an account</Text>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Chip label="Mobile number" selected={mode === "otp"} onPress={() => (setMode("otp"), setErrors({}))} />

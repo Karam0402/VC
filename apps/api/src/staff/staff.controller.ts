@@ -66,7 +66,7 @@ export class StaffController {
       user: { deletedAt: null, type: { not: "CUSTOMER" } },
       ...(q.branchId ? { branchId: q.branchId } : {}),
       ...(q.status === "active" ? { isActive: true } : q.status === "inactive" ? { isActive: false } : {}),
-      ...(q.q ? { OR: [{ user: { fullName: { contains: q.q, mode: "insensitive" } } }, { user: { email: { contains: q.q, mode: "insensitive" } } }, { user: { phone: { contains: q.q } } }, { employeeCode: { contains: q.q, mode: "insensitive" } }, { designation: { contains: q.q, mode: "insensitive" } }] } : {}),
+      ...(q.q ? { OR: [{ user: { fullName: { contains: q.q } } }, { user: { email: { contains: q.q } } }, { user: { phone: { contains: q.q } } }, { employeeCode: { contains: q.q } }, { designation: { contains: q.q } }] } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.staffProfile.findMany({ where, include: staffInclude, orderBy: [{ isActive: "desc" }, { user: { fullName: "asc" } }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import type { Prisma } from "@erp/database";
+import { fromJson, type FulfillmentType, type Prisma } from "@erp/database";
 import { trackingSteps } from "@erp/shared-types";
 import {
   addCartItemSchema,
@@ -175,7 +175,7 @@ const orderInclude = {
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 export function presentOrder(o: OrderRow, opts: { admin?: boolean } = {}) {
-  const steps = trackingSteps(o.fulfillmentType);
+  const steps = trackingSteps(o.fulfillmentType as FulfillmentType);
   return {
     id: o.id,
     orderNumber: o.orderNumber,
@@ -335,7 +335,7 @@ export class OrdersController {
       try {
         let cake = undefined;
         if (item.cakeCustomization) {
-          const ids = (item.cakeCustomization.selectedOptions as Array<{ optionId: string; type: string }>).reduce<Record<string, string>>((m, o) => ({ ...m, [o.type]: o.optionId }), {});
+          const ids = fromJson<Array<{ optionId: string; type: string }>>(item.cakeCustomization.selectedOptions, []).reduce<Record<string, string>>((m, o) => ({ ...m, [o.type]: o.optionId }), {});
           cake = { flavourId: ids.FLAVOUR!, weightId: ids.WEIGHT!, eggPreferenceId: ids.EGG_PREFERENCE, shapeId: ids.SHAPE, designId: ids.DESIGN, messageOnCake: item.cakeCustomization.messageOnCake ?? undefined, referenceImageUrl: item.cakeCustomization.referenceImageUrl ?? undefined, instructions: item.cakeCustomization.instructions ?? undefined };
         }
         const fresh = await this.prisma.cart.findUniqueOrThrow({ where: { id: cart!.id }, include: { items: true } });

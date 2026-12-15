@@ -14,5 +14,5 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   noExternal: [/^@erp\//],
-  external: [/^@prisma\//, "pg"],
+  external: [/^@prisma\//, "mssql", "msnodesqlv8", "async-mutex"],
 });

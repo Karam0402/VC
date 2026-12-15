@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { Cart, CartItem, Prisma } from "@erp/database";
+import { fromJson, toJson, type Cart, type CartItem } from "@erp/database";
 import { paiseToRupees } from "@erp/shared-types";
 import type { AddCartItemInput } from "@erp/validation";
 import { randomBytes } from "node:crypto";
@@ -20,8 +20,8 @@ export function toRaw(item: CartItem): RawLine {
     id: item.id,
     productVariantId: item.productVariantId,
     quantity: item.quantity,
-    addons: (item.addons as RawLine["addons"]) ?? [],
-    cake: (item.cakeCustomization as RawLine["cake"]) ?? null,
+    addons: fromJson<RawLine["addons"]>(item.addons, []),
+    cake: fromJson<RawLine["cake"]>(item.cakeCustomization, null),
     notes: item.notes,
   };
 }
@@ -139,13 +139,13 @@ export class CartService {
     const { issues } = await this.pricing.resolve([raw], branch.id);
     const blocking = issues.find((i) => i.code !== "UNAVAILABLE_NOW") ?? null;
     if (blocking) throw new AppException(blocking.code, blocking.message);
-    const data = { productVariantId: input.variantId, addons: normaliseAddons(input.addons), cakeCustomization: (input.cake ?? null) as Prisma.InputJsonValue | null, notes: input.notes ?? null };
+    const data = { productVariantId: input.variantId, addons: normaliseAddons(input.addons), cakeCustomization: input.cake ? toJson(input.cake) : null, notes: input.notes ?? null };
     const same = cart.items.find((i) => sameLine(i, { ...data, cakeCustomization: data.cakeCustomization } as unknown as CartItem));
     if (same) {
       return this.prisma.cartItem.update({ where: { id: same.id }, data: { quantity: Math.min(50, same.quantity + input.quantity) } });
     }
     if (cart.items.length >= MAX_LINES) throw new AppException("CART_FULL", `A cart can hold up to ${MAX_LINES} different items`);
-    return this.prisma.cartItem.create({ data: { cartId: cart.id, quantity: input.quantity, ...data, cakeCustomization: data.cakeCustomization ?? undefined } });
+    return this.prisma.cartItem.create({ data: { cartId: cart.id, quantity: input.quantity, ...data, addons: toJson(data.addons), cakeCustomization: data.cakeCustomization ?? undefined } });
   }
 }
 

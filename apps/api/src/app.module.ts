@@ -12,7 +12,7 @@ import { JwtAuthGuard, PermissionsGuard } from "./auth/guards";
 import { OtpService } from "./auth/otp.service";
 import { PasswordService } from "./auth/password.service";
 import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from "./auth/providers/google-verifier";
-import { ConsoleMailProvider, MAIL_PROVIDER, SmtpMailProvider } from "./auth/providers/mail.provider";
+import { ConsoleMailProvider, DisabledMailProvider, MAIL_PROVIDER, SmtpMailProvider } from "./auth/providers/mail.provider";
 import { ConsoleSmsProvider, Msg91SmsProvider, SMS_PROVIDER } from "./auth/providers/sms.provider";
 import { TokenService } from "./auth/token.service";
 import { AllExceptionsFilter } from "./common/all-exceptions.filter";
@@ -192,7 +192,7 @@ export class AppModule {
         env.SMS_PROVIDER === "msg91"
           ? { provide: SMS_PROVIDER, useValue: new Msg91SmsProvider({ authKey: env.MSG91_AUTH_KEY!, templateId: env.MSG91_TEMPLATE_ID!, otpVar: env.MSG91_OTP_VAR, sender: env.MSG91_SENDER }) }
           : { provide: SMS_PROVIDER, useClass: ConsoleSmsProvider },
-        { provide: MAIL_PROVIDER, useClass: env.MAIL_PROVIDER === "smtp" ? SmtpMailProvider : ConsoleMailProvider },
+        { provide: MAIL_PROVIDER, useClass: env.MAIL_PROVIDER === "smtp" ? SmtpMailProvider : env.MAIL_PROVIDER === "disabled" ? DisabledMailProvider : ConsoleMailProvider },
         { provide: GOOGLE_VERIFIER, useClass: GoogleIdTokenVerifier },
         // Order matters: rate limit -> authenticate -> authorise.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

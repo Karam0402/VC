@@ -1,4 +1,5 @@
-import { Prisma, type StockMovementType } from "./generated/prisma/client";
+import { Prisma } from "./generated/prisma/client";
+import type { StockMovementType } from "./enums";
 
 /**
  * The ONLY sanctioned way to change stock. Must be called inside the same
@@ -11,7 +12,7 @@ import { Prisma, type StockMovementType } from "./generated/prisma/client";
  *     exists, nothing changes and `applied: false` is returned. A retried
  *     request, a double click or a re-delivered job can never deduct twice.
  *  2. Serialised per item+branch: the stock_levels row is locked with
- *     SELECT ... FOR UPDATE, so concurrent sales cannot race the balance.
+ *     WITH (UPDLOCK, ROWLOCK, HOLDLOCK), so concurrent sales cannot race the balance.
  *  3. No negative stock: rejected here and by a CHECK constraint.
  *  4. Batch aware: when `batchId` is given, the batch's remaining quantity
  *     moves with the ledger.
@@ -63,9 +64,8 @@ export async function applyStockMovement(
     update: {},
   });
   const locked = await tx.$queryRaw<{ id: string; quantity_on_hand: Prisma.Decimal }[]>`
-    SELECT id, quantity_on_hand FROM stock_levels
-    WHERE branch_id = ${input.branchId}::uuid AND inventory_item_id = ${input.inventoryItemId}::uuid
-    FOR UPDATE`;
+    SELECT id, quantity_on_hand FROM stock_levels WITH (UPDLOCK, ROWLOCK, HOLDLOCK)
+    WHERE branch_id = ${input.branchId} AND inventory_item_id = ${input.inventoryItemId}`;
   const level = locked[0];
   if (!level) throw new Error("stock level row vanished");
 

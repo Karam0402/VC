@@ -68,8 +68,8 @@ export function buildTree(rows: Array<Category & { productCount: number }>): Cat
 /** Ids of a category and all its descendants (for "products in Cakes incl. subcategories"). */
 export async function descendantIds(prisma: Pick<PrismaService, "$queryRaw">, rootId: string): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
-    WITH RECURSIVE tree AS (
-      SELECT id FROM categories WHERE id = ${rootId}::uuid AND deleted_at IS NULL
+    WITH tree AS (
+      SELECT id FROM categories WHERE id = ${rootId} AND deleted_at IS NULL
       UNION ALL
       SELECT c.id FROM categories c JOIN tree t ON c.parent_id = t.id WHERE c.deleted_at IS NULL
     ) SELECT id FROM tree`;

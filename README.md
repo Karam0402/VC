@@ -50,7 +50,7 @@ packages/
   ui/                      Design tokens (orange / cream / chocolate)
   config/                  Shared TypeScript config
 infrastructure/
-  docker/                  Local Postgres 16 + Redis 7
+  docker/                  Local Redis 7 (the database is SQL Server, see docs/setup/SQLSERVER.md)
   deployment/              Production deployment plan
 docs/
   architecture/  api/  database/  setup/
@@ -60,7 +60,7 @@ docs/
 
 ```bash
 pnpm install
-pnpm infra:up                                   # Postgres + Redis in Docker
+pnpm infra:up                                   # Redis in Docker (SQL Server runs on the machine)
 cp .env.example .env && cp .env.example packages/database/.env
 pnpm db:generate && pnpm db:deploy && pnpm db:seed
 pnpm typecheck && pnpm test
@@ -68,4 +68,4 @@ pnpm typecheck && pnpm test
 
 ## Stack
 
-Next.js 16 · React Native (Expo SDK 58) · NestJS 12 · PostgreSQL 16 · Prisma 7 · Redis 7 · TypeScript 5.9 · Tailwind CSS 4 · Razorpay · Firebase Cloud Messaging · WhatsApp Business Cloud API · Cloudinary or S3 · Google Maps Platform
+Next.js 16 · React Native (Expo SDK 58) · NestJS 12 · SQL Server · Prisma 7 · Redis 7 · TypeScript 5.9 · Tailwind CSS 4 · Razorpay · Firebase Cloud Messaging · WhatsApp Business Cloud API · Cloudinary or S3 · Google Maps Platform

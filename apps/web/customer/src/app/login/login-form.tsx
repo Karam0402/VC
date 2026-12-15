@@ -10,12 +10,15 @@ import { GoogleButton } from "@/components/google-button";
 import { api } from "@/lib/api";
 import { apiErrors, safeNext, validate, type FieldErrors } from "@/lib/form";
 
+/** Set NEXT_PUBLIC_PHONE_LOGIN="false" while the API has no SMS provider (SMS_PROVIDER=disabled). */
+const PHONE_LOGIN = process.env.NEXT_PUBLIC_PHONE_LOGIN !== "false";
+
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const { signedIn, status } = useAuth();
-  const [mode, setMode] = useState<"otp" | "email">("otp");
+  const [mode, setMode] = useState<"otp" | "email">(PHONE_LOGIN ? "otp" : "email");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
 
@@ -110,13 +113,13 @@ export function LoginForm() {
         <h1 className="font-display text-2xl font-bold text-choco-700">Sign in or create an account</h1>
         <p className="mt-1 text-sm text-stone-600">Track orders, save addresses and earn reward points.</p>
       </div>
-      <div className="grid grid-cols-2 rounded-lg bg-stone-100 p-1 text-sm font-medium" role="tablist">
+      {PHONE_LOGIN && (<div className="grid grid-cols-2 rounded-lg bg-stone-100 p-1 text-sm font-medium" role="tablist">
         {(["otp", "email"] as const).map((m) => (
           <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => (setMode(m), setErrors({}))} className={`rounded-md py-2 ${mode === m ? "bg-white shadow-sm" : "text-stone-600"}`}>
             {m === "otp" ? "Mobile number" : "Email"}
           </button>
         ))}
-      </div>
+      </div>)}
       <FormError message={errors._} />
 
       {mode === "otp" ? (
