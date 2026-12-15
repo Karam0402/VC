@@ -48,7 +48,11 @@ describe("dashboard", () => {
     expect(d.topProducts.find((p: { name: string }) => p.name === a.productName)).toMatchObject({ quantity: 2, revenue: "500.00" });
     expect(d.byPaymentMethod.find((x: { key: string }) => x.key === "CASH_ON_DELIVERY").orders).toBeGreaterThanOrEqual(2);
     expect(d.liveOrders.PLACED).toBeGreaterThanOrEqual(2);
-    expect(d.queue.some((o: { id: string }) => o.id === a.orderId)).toBe(true);
+    // The queue shows the 8 oldest active orders, and other test files may already have filled it.
+    expect(d.queue.length).toBeLessThanOrEqual(8);
+    if (before.body.data.queue.length < 8) {
+      expect(d.queue.some((o: { id: string }) => o.id === a.orderId)).toBe(true);
+    }
   });
 
   it("validates the date range and needs dashboard access", async () => {
