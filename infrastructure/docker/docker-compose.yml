@@ -1,26 +1,8 @@
-# Local development services. Production uses managed Postgres and Redis.
+# Local development services (Redis). The database is SQL Server, installed on the machine
+# itself (see docs/setup/SQLSERVER.md), not run in Docker.
 name: food-bakery-erp
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: erp
-      POSTGRES_PASSWORD: erp_dev_password
-      POSTGRES_DB: food_bakery_erp
-      TZ: UTC
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U erp -d food_bakery_erp"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -36,5 +18,4 @@ services:
       retries: 10
 
 volumes:
-  pgdata:
   redisdata:

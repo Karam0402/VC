@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import { Prisma } from "@erp/database";
+import { fromJson, Prisma, toJson } from "@erp/database";
 import { PERMISSIONS } from "@erp/shared-types";
 import { createReviewSchema, moderateReviewSchema, pagination } from "@erp/validation";
 import { z } from "zod";
@@ -29,11 +29,11 @@ async function refreshRating(tx: Prisma.TransactionClient, productId: string) {
   });
 }
 
-function presentReview(r: { id: string; rating: number; title: string | null; comment: string | null; imageUrls: string[]; adminReply: string | null; createdAt: Date; user: { fullName: string | null } }) {
+function presentReview(r: { id: string; rating: number; title: string | null; comment: string | null; imageUrls: unknown; adminReply: string | null; createdAt: Date; user: { fullName: string | null } }) {
   // Show first name and initial only, e.g. "Asha V."
   const parts = (r.user.fullName ?? "Customer").trim().split(/\s+/);
   const name = parts.length > 1 ? `${parts[0]} ${parts.at(-1)![0]}.` : parts[0];
-  return { id: r.id, rating: r.rating, title: r.title, comment: r.comment, imageUrls: r.imageUrls, adminReply: r.adminReply, createdAt: r.createdAt, customerName: name, verifiedPurchase: true };
+  return { id: r.id, rating: r.rating, title: r.title, comment: r.comment, imageUrls: fromJson<string[]>(r.imageUrls, []), adminReply: r.adminReply, createdAt: r.createdAt, customerName: name, verifiedPurchase: true };
 }
 
 @ApiTags("catalogue")
@@ -79,7 +79,7 @@ export class ProductReviewsController {
     if (item.order.status !== "DELIVERED") throw new AppException("ORDER_NOT_DELIVERED", "You can review a product after it is delivered");
     if (item.review) throw AppException.conflict("ALREADY_REVIEWED", "You already reviewed this item");
     const review = await this.prisma.customerReview.create({
-      data: { userId: auth.userId, productId, orderItemId: item.id, rating: body.rating, title: body.title ?? null, comment: body.comment ?? null, imageUrls: body.imageUrls },
+      data: { userId: auth.userId, productId, orderItemId: item.id, rating: body.rating, title: body.title ?? null, comment: body.comment ?? null, imageUrls: toJson(body.imageUrls ?? []) },
     });
     return { data: { id: review.id, status: review.status } };
   }

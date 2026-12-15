@@ -17,7 +17,7 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().default(4000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  DATABASE_URL: z.string().url(),
+  DATABASE_URL: z.string().min(1), // ODBC connection string for SQL Server
   REDIS_URL: z.string().url(),
   CORS_ORIGINS: csv, // e.g. https://shop.example.com,https://admin.example.com
   TRUST_PROXY: bool.default(false),

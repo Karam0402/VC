@@ -211,7 +211,7 @@ export class PosController {
       where: {
         type: "CUSTOMER",
         deletedAt: null,
-        OR: [...(digits.length >= 3 ? [{ phone: { contains: digits.slice(-10) } }] : []), { fullName: { contains: term, mode: "insensitive" } }],
+        OR: [...(digits.length >= 3 ? [{ phone: { contains: digits.slice(-10) } }] : []), { fullName: { contains: term } }],
       },
       select: {
         id: true,
@@ -375,7 +375,7 @@ export class PosController {
         : {}),
       ...(q.q
         ? {
-            OR: [{ billNumber: { contains: q.q, mode: "insensitive" } }, { customerPhone: { contains: q.q.replace(/\D/g, "") || q.q } }, { customerName: { contains: q.q, mode: "insensitive" } }],
+            OR: [{ billNumber: { contains: q.q } }, { customerPhone: { contains: q.q.replace(/\D/g, "") || q.q } }, { customerName: { contains: q.q } }],
           }
         : {}),
     };

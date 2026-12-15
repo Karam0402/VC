@@ -1,6 +1,6 @@
 // Environment for e2e tests: a dedicated database and Redis DB 15, never the dev ones.
 const dbUrl =
-  process.env.API_TEST_DATABASE_URL ?? "postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_api_test?schema=public";
+  process.env.API_TEST_DATABASE_URL ?? "Driver={ODBC Driver 18 for SQL Server};Server=localhost\\SQLEXPRESS;Trusted_Connection=yes;TrustServerCertificate=yes;Database=VelvetCrust_e2e;";
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = dbUrl;
 process.env.REDIS_URL = process.env.API_TEST_REDIS_URL ?? "redis://localhost:6379/15";

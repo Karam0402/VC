@@ -184,7 +184,7 @@ export class PricingService {
           if (flavour && weight) {
             const toPrice = (o: CakeOption): CakeOptionPrice => ({
               id: o.id,
-              type: o.type,
+              type: o.type as CakeOptionPrice["type"],
               name: o.name,
               priceAdjustment: o.priceAdjustment.toFixed(2),
               pricePerKg: o.pricePerKg?.toFixed(2) ?? null,
@@ -226,8 +226,8 @@ export class PricingService {
         productSlug: product.slug,
         imageUrl: product.images[0]?.url ?? null,
         categoryId: product.categoryId,
-        catalogType: product.catalogType,
-        kitchenStation: product.kitchenStation,
+        catalogType: product.catalogType as CatalogType,
+        kitchenStation: product.kitchenStation as KitchenStation,
         dietType: product.dietType,
         variantId: v.id,
         variantName: v.name,

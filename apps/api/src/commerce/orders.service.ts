@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { Prisma, type Order, type OrderStatus, type Payment } from "@erp/database";
+import { fromJson, Prisma, toJson, type FulfillmentType, type Order, type OrderStatus, type Payment } from "@erp/database";
 import { canTransitionOrder, gstStateCode, paiseToRupees, pointsEarned, rupeesToPaise, type OrderActor } from "@erp/shared-types";
 import type { CheckoutInput } from "@erp/validation";
 import { ENV, type Env } from "../config/env";
@@ -61,7 +61,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (!this.env.JOBS_ENABLED) return;
-    this.timer = setInterval(() => void this.runExpiryJob(), 60_000);
+    this.timer = setInterval(() => void this.runExpiryJob().catch((e) => this.logger.error(`Order expiry run failed: ${(e as Error).message}`)), 60_000);
     this.timer.unref();
   }
 
@@ -101,8 +101,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
           placedAt: online ? null : new Date(),
           addressId: c.address?.id ?? null,
           deliveryAddress: c.address
-            ? { recipientName: c.address.recipientName, phone: c.address.phone, addressLine1: c.address.addressLine1, addressLine2: c.address.addressLine2, landmark: c.address.landmark, city: c.address.city, state: c.address.state, pincode: c.address.pincode, latitude: c.address.latitude?.toString() ?? null, longitude: c.address.longitude?.toString() ?? null }
-            : Prisma.JsonNull,
+            ? toJson({ recipientName: c.address.recipientName, phone: c.address.phone, addressLine1: c.address.addressLine1, addressLine2: c.address.addressLine2, landmark: c.address.landmark, city: c.address.city, state: c.address.state, pincode: c.address.pincode, latitude: c.address.latitude?.toString() ?? null, longitude: c.address.longitude?.toString() ?? null })
+            : null,
           deliveryDistanceKm: c.distanceKm,
           scheduledFor: c.scheduledFor,
           deliverySlotId: c.slot?.id ?? null,
@@ -161,7 +161,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
                           messageOnCake: l.cake.messageOnCake,
                           referenceImageUrl: l.cake.referenceImageUrl,
                           instructions: l.cake.instructions,
-                          selectedOptions: l.cake.selectedOptions,
+                          selectedOptions: toJson(l.cake.selectedOptions),
                           customizationCharge: D(l.cake.customizationCharge),
                         },
                       },
@@ -183,13 +183,13 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       }
 
       if (c.coupon) {
-        const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id}::uuid AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
+        const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id} AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
         if (n !== 1) throw new AppException("COUPON_EXHAUSTED", "This coupon has just been fully used");
         await tx.couponUsage.create({ data: { couponId: c.coupon.id, userId, orderId: created.id, discountAmount: D(p.couponDiscount) } });
       }
       if (p.loyaltyPointsRedeemed > 0) {
         const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`
-          UPDATE users SET loyalty_balance = loyalty_balance - ${p.loyaltyPointsRedeemed} WHERE id = ${userId}::uuid AND loyalty_balance >= ${p.loyaltyPointsRedeemed} RETURNING loyalty_balance`;
+          UPDATE users SET loyalty_balance = loyalty_balance - ${p.loyaltyPointsRedeemed} OUTPUT inserted.loyalty_balance WHERE id = ${userId} AND loyalty_balance >= ${p.loyaltyPointsRedeemed}`;
         if (!rows[0]) throw new AppException("LOYALTY_BALANCE", "You don't have enough reward points for this");
         await tx.loyaltyTransaction.create({ data: { userId, type: "REDEEM", points: -p.loyaltyPointsRedeemed, balanceAfter: rows[0].loyalty_balance, referenceType: "ORDER", referenceId: created.id, note: `Used on order ${orderNumber}` } });
       }
@@ -247,7 +247,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     let placed = false;
     let refundOrder = false;
     const order = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM orders WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE id = ${payment.orderId}`;
       const fresh = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
       const current = await tx.order.findUniqueOrThrow({ where: { id: payment.orderId } });
       if (fresh.status === "CAPTURED") return current;
@@ -278,7 +278,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   /** Razorpay webhook (signature already checked). Stored once per event id, so retries are harmless. */
   async handleWebhook(eventId: string, event: { event: string; payload: Record<string, { entity: Record<string, unknown> }> }) {
     try {
-      await this.prisma.paymentWebhookEvent.create({ data: { provider: "RAZORPAY", eventId, eventType: event.event, payload: event as unknown as Prisma.InputJsonValue } });
+      await this.prisma.paymentWebhookEvent.create({ data: { provider: "RAZORPAY", eventId, eventType: event.event, payload: toJson(event) } });
     } catch (e) {
       if ((e as { code?: string }).code === "P2002") return { duplicate: true };
       throw e;
@@ -309,7 +309,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     if (to === "CANCELLED") return this.cancel(orderId, actor.type, actor.userId, opts.note ?? "Cancelled by the store", opts.version);
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw AppException.notFound("Order");
-    const check = canTransitionOrder(order.status, to, { fulfillmentType: order.fulfillmentType, actor: actor.type });
+    const check = canTransitionOrder(order.status as OrderStatus, to, { fulfillmentType: order.fulfillmentType as FulfillmentType, actor: actor.type });
     if (!check.ok) throw new AppException("INVALID_TRANSITION", check.reason, 409);
     if (opts.version !== undefined && opts.version !== order.version) throw AppException.conflict("STALE_ORDER", "This order was just updated by someone else. Refresh and try again.");
 
@@ -358,7 +358,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         orderId,
         customerName: order.customer.fullName,
         // Where the goods are delivered decides the place of supply; pickup is the branch's own state.
-        placeOfSupply: (order.deliveryAddress && gstStateCode((order.deliveryAddress as { state: string }).state)) || branch.stateCode,
+        placeOfSupply: (order.deliveryAddress && gstStateCode(fromJson<{ state: string }>(order.deliveryAddress).state)) || branch.stateCode,
         taxableAmount: order.taxableAmount,
         cgstAmount: order.cgstTotal,
         sgstAmount: order.sgstTotal,
@@ -386,7 +386,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async credit(tx: Prisma.TransactionClient, userId: string, points: number, type: "EARN" | "REFERRAL_BONUS" | "ADJUST", orderId: string, note: string) {
-    const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`UPDATE users SET loyalty_balance = loyalty_balance + ${points} WHERE id = ${userId}::uuid RETURNING loyalty_balance`;
+    const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`UPDATE users SET loyalty_balance = loyalty_balance + ${points} OUTPUT inserted.loyalty_balance WHERE id = ${userId}`;
     await tx.loyaltyTransaction.create({ data: { userId, type, points, balanceAfter: rows[0]!.loyalty_balance, referenceType: "ORDER", referenceId: orderId, note } });
   }
 
@@ -394,7 +394,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
   async cancel(orderId: string, actor: OrderActor, actorId: string | null, reason: string, version?: number) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw AppException.notFound("Order");
-    const check = canTransitionOrder(order.status, "CANCELLED", { fulfillmentType: order.fulfillmentType, actor });
+    const check = canTransitionOrder(order.status as OrderStatus, "CANCELLED", { fulfillmentType: order.fulfillmentType as FulfillmentType, actor });
     if (!check.ok) throw new AppException("INVALID_TRANSITION", check.reason, 409);
     if (version !== undefined && version !== order.version) throw AppException.conflict("STALE_ORDER", "This order was just updated by someone else. Refresh and try again.");
 
@@ -408,7 +408,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       const usage = await tx.couponUsage.findUnique({ where: { orderId } });
       if (usage) {
         await tx.couponUsage.delete({ where: { id: usage.id } });
-        await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(used_count - 1, 0) WHERE id = ${usage.couponId}::uuid`;
+        await tx.$executeRaw`UPDATE coupons SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id = ${usage.couponId}`;
       }
       if (order.loyaltyPointsRedeemed > 0) await this.credit(tx, order.customerId, order.loyaltyPointsRedeemed, "ADJUST", orderId, `Points returned: order ${order.orderNumber} cancelled`);
       await tx.payment.updateMany({ where: { orderId, status: "CREATED" }, data: { status: "FAILED", failureReason: "Order cancelled" } });

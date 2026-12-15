@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Prisma } from "@erp/database";
+import { Prisma, toJson } from "@erp/database";
 import type { AdminProductQuery, CreateProductInput, ProductQuery } from "@erp/validation";
 import { ENV, type Env } from "../config/env";
 import { AppException } from "../common/errors";
@@ -26,18 +26,29 @@ export class ProductsService {
     return branch?.id ?? null;
   }
 
-  /** Typo-tolerant search ids, best match first (pg_trgm). */
+  /**
+   * Search ids, best match first: name or category contains the text, a tag matches, or (to forgive
+   * small typos) every word sounds like a word of the name (SOUNDEX). Names starting with the text rank first.
+   */
   private async searchIds(q: string): Promise<string[]> {
+    const like = `%${q.replace(/[[%_]/g, (c) => `[${c}]`)}%`;
+    const prefix = `${q.replace(/[[%_]/g, (c) => `[${c}]`)}%`;
+    const words = q.split(/\s+/).filter((w) => w.length >= 3).slice(0, 5);
+    const soundsLike = words.length
+      ? Prisma.sql`OR (${Prisma.join(
+          words.map((w) => Prisma.sql`EXISTS (SELECT 1 FROM STRING_SPLIT(p.name, ' ') s WHERE LEN(s.value) >= 3 AND DIFFERENCE(s.value, ${w}) = 4)`),
+          " AND ",
+        )})`
+      : Prisma.empty;
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT p.id FROM products p
+      SELECT TOP (500) p.id FROM products p
       LEFT JOIN categories c ON c.id = p.category_id
       WHERE p.deleted_at IS NULL
-        AND (p.name ILIKE '%' || ${q} || '%'
-             OR similarity(p.name, ${q}) > 0.25
-             OR ${q.toLowerCase()} = ANY(p.tags)
-             OR c.name ILIKE '%' || ${q} || '%')
-      ORDER BY (p.name ILIKE ${q} || '%') DESC, similarity(p.name, ${q}) DESC, p.total_sold DESC
-      LIMIT 500`;
+        AND (p.name LIKE ${like}
+             OR EXISTS (SELECT 1 FROM OPENJSON(p.tags) t WHERE t.value = ${q.toLowerCase()})
+             OR c.name LIKE ${like}
+             ${soundsLike})
+      ORDER BY CASE WHEN p.name LIKE ${prefix} THEN 0 WHEN p.name LIKE ${like} THEN 1 ELSE 2 END, p.total_sold DESC`;
     return rows.map((r) => r.id);
   }
 
@@ -58,7 +69,8 @@ export class ProductsService {
     if (query.featured !== undefined) where.isFeatured = query.featured;
     if (query.recommended !== undefined) where.isRecommended = query.recommended;
     if (query.customCake !== undefined) where.isCustomCake = query.customCake;
-    if (query.tag) where.tags = { has: query.tag };
+    // tags is a JSON array of strings; match the quoted tag inside it.
+    if (query.tag) where.tags = { contains: JSON.stringify(query.tag) };
     if (query.minPrice !== undefined || query.maxPrice !== undefined) {
       where.variants = {
         some: {
@@ -151,6 +163,7 @@ export class ProductsService {
     return this.prisma.product.create({
       data: {
         ...fields,
+        tags: toJson(fields.tags ?? []),
         slug: input.slug ?? (await this.uniqueSlug(input.name)),
         catalogType: category.catalogType,
         kitchenStation: input.kitchenStation ?? this.defaultStation(category.catalogType),

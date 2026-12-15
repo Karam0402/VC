@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { Prisma } from "@erp/database";
+import { fromJson, Prisma, toJson } from "@erp/database";
 import { PERMISSIONS, type PermissionCode } from "@erp/shared-types";
 import { MAIL_PROVIDER, type MailProvider } from "../auth/providers/mail.provider";
 import { PrismaService } from "../common/prisma.service";
@@ -71,9 +71,9 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
 
   async saveSettings(patch: Partial<AlertSettings>): Promise<AlertSettings> {
     const s = await this.prisma.businessSettings.findFirstOrThrow({ select: { id: true, notificationConfig: true } });
-    const config = (s.notificationConfig ?? {}) as Record<string, unknown>;
+    const config = fromJson<Record<string, unknown>>(s.notificationConfig, {});
     const alerts = { ...DEFAULT_ALERTS, ...((config.alerts ?? {}) as Partial<AlertSettings>), ...patch };
-    await this.prisma.businessSettings.update({ where: { id: s.id }, data: { notificationConfig: { ...config, alerts } as Prisma.InputJsonValue } });
+    await this.prisma.businessSettings.update({ where: { id: s.id }, data: { notificationConfig: toJson({ ...config, alerts }) } });
     return alerts;
   }
 
@@ -101,9 +101,9 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
 
   private async lowStock(branch: { id: string; name: string }, s: AlertSettings, now: Date): Promise<number> {
     const low = await this.prisma.$queryRaw<Array<{ id: string; name: string; unit: string; available: Prisma.Decimal }>>`
-      SELECT ii.id, ii.name, ii.unit::text AS unit, sl.quantity_on_hand - sl.quantity_reserved AS available
+      SELECT ii.id, ii.name, ii.unit AS unit, sl.quantity_on_hand - sl.quantity_reserved AS available
       FROM stock_levels sl JOIN inventory_items ii ON ii.id = sl.inventory_item_id
-      WHERE sl.branch_id = ${branch.id}::uuid AND ii.deleted_at IS NULL AND ii.is_active AND ii.reorder_level > 0
+      WHERE sl.branch_id = ${branch.id} AND ii.deleted_at IS NULL AND ii.is_active = 1 AND ii.reorder_level > 0
         AND sl.quantity_on_hand - sl.quantity_reserved <= ii.reorder_level
       ORDER BY ii.name`;
     // Each item once a day per branch.
@@ -118,10 +118,10 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
 
   private async expiry(branch: { id: string; name: string }, s: AlertSettings, now: Date): Promise<number> {
     const due = await this.prisma.$queryRaw<Array<{ id: string; name: string; batch: string; expires_at: Date; qty: Prisma.Decimal; unit: string }>>`
-      SELECT sb.id, ii.name, sb.batch_number AS batch, sb.expires_at, sb.quantity_remaining AS qty, ii.unit::text AS unit
+      SELECT sb.id, ii.name, sb.batch_number AS batch, sb.expires_at, sb.quantity_remaining AS qty, ii.unit AS unit
       FROM stock_batches sb JOIN inventory_items ii ON ii.id = sb.inventory_item_id
-      WHERE sb.branch_id = ${branch.id}::uuid AND sb.quantity_remaining > 0 AND NOT sb.is_quarantined AND sb.expires_at IS NOT NULL
-        AND sb.expires_at <= ${now}::timestamptz + make_interval(hours => ii.near_expiry_hours)
+      WHERE sb.branch_id = ${branch.id} AND sb.quantity_remaining > 0 AND sb.is_quarantined = 0 AND sb.expires_at IS NOT NULL
+        AND sb.expires_at <= DATEADD(hour, ii.near_expiry_hours, CAST(${now} AS DATETIME2))
       ORDER BY sb.expires_at`;
     // Each batch once.
     const fresh = await this.unseen("EXPIRY_ALERT", branch.id, "batchIds", due.map((r) => r.id), new Date(now.getTime() - 30 * 86_400_000));
@@ -169,16 +169,16 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
   private async unseen(type: string, branchId: string, field: string, ids: string[], since: Date): Promise<Set<string>> {
     if (!ids.length) return new Set();
     const seen = await this.prisma.$queryRaw<Array<{ id: string }>>`
-      SELECT DISTINCT jsonb_array_elements_text(n.data -> ${field}) AS id FROM notifications n
-      WHERE n.type = ${type} AND n.data ->> 'branchId' = ${branchId} AND n.created_at >= ${since}`;
+      SELECT DISTINCT j.value AS id FROM notifications n CROSS APPLY OPENJSON(JSON_QUERY(n.data, CONCAT('$.', ${field}))) j
+      WHERE n.type = ${type} AND JSON_VALUE(n.data, '$.branchId') = ${branchId} AND n.created_at >= ${since}`;
     const done = new Set(seen.map((r) => r.id));
     return new Set(ids.filter((id) => !done.has(id)));
   }
 
   private async sentToday(type: string, branchId: string | null, date: string): Promise<boolean> {
     const rows = await this.prisma.$queryRaw<Array<{ n: bigint }>>`
-      SELECT COUNT(*) AS n FROM notifications WHERE type = ${type} AND data ->> 'date' = ${date}
-        AND ${branchId ? Prisma.sql`data ->> 'branchId' = ${branchId}` : Prisma.sql`NOT (data ? 'branchId')`}`;
+      SELECT COUNT(*) AS n FROM notifications WHERE type = ${type} AND JSON_VALUE(data, '$.date') = ${date}
+        AND ${branchId ? Prisma.sql`JSON_VALUE(data, '$.branchId') = ${branchId}` : Prisma.sql`JSON_PATH_EXISTS(data, '$.branchId') = 0`}`;
     return Number(rows[0]?.n ?? 0) > 0;
   }
 
@@ -187,14 +187,14 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
       SELECT DISTINCT u.id FROM users u
       JOIN user_roles ur ON ur.user_id = u.id JOIN role_permissions rp ON rp.role_id = ur.role_id JOIN permissions p ON p.id = rp.permission_id
-      WHERE p.code = ANY(${permissions}::text[]) AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.type IN ('STAFF', 'ADMIN')
-        ${branchId ? Prisma.sql`AND (ur.branch_id IS NULL OR ur.branch_id = ${branchId}::uuid)` : Prisma.empty}`;
+      WHERE p.code IN (${Prisma.join(permissions)}) AND u.status = 'ACTIVE' AND u.deleted_at IS NULL AND u.type IN ('STAFF', 'ADMIN')
+        ${branchId ? Prisma.sql`AND (ur.branch_id IS NULL OR ur.branch_id = ${branchId})` : Prisma.empty}`;
     return rows.map((r) => r.id);
   }
 
   private async send(type: string, branchId: string | null, permissions: PermissionCode[], title: string, body: string, data: Record<string, unknown>, s: AlertSettings, extra: string[] = []): Promise<number> {
     const users = [...new Set([...(await this.recipients(branchId, permissions)), ...extra])];
-    const json = data as Prisma.InputJsonValue;
+    const json = toJson(data);
     // A record even with nobody to tell, so the same alert isn't recomputed and sent later.
     if (users.length) await this.prisma.notification.createMany({ data: users.map((userId) => ({ userId, channel: "IN_APP" as const, type, title, body, data: json, status: "SENT" as const, sentAt: new Date() })) });
     else await this.prisma.notification.create({ data: { userId: null, audience: "STAFF", channel: "IN_APP", type, title, body, data: json, status: "SENT", sentAt: new Date() } });

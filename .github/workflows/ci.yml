@@ -13,16 +13,17 @@ jobs:
   check:
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres:16-alpine
+      # SQL Server (Linux) with SQL authentication; locally the app uses Windows authentication.
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
         env:
-          POSTGRES_USER: erp
-          POSTGRES_PASSWORD: erp_dev_password
-          POSTGRES_DB: food_bakery_erp_test
-        ports: ["5432:5432"]
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci_Passw0rd!
+          MSSQL_PID: Express
+        ports: ["1433:1433"]
         options: >-
-          --health-cmd "pg_isready -U erp"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Ci_Passw0rd! -C -Q \"SELECT 1\" || exit 1"
+          --health-interval 10s --health-timeout 5s --health-retries 15
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
@@ -30,12 +31,18 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp?schema=public
-      TEST_DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_test?schema=public
-      API_TEST_DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_api_test?schema=public
+      DATABASE_URL: "Driver={ODBC Driver 18 for SQL Server};Server=localhost,1433;UID=sa;PWD=Ci_Passw0rd!;TrustServerCertificate=yes;Database=VelvetCrust;"
+      TEST_DATABASE_URL: "Driver={ODBC Driver 18 for SQL Server};Server=localhost,1433;UID=sa;PWD=Ci_Passw0rd!;TrustServerCertificate=yes;Database=VelvetCrust_test;"
+      API_TEST_DATABASE_URL: "Driver={ODBC Driver 18 for SQL Server};Server=localhost,1433;UID=sa;PWD=Ci_Passw0rd!;TrustServerCertificate=yes;Database=VelvetCrust_api_test;"
       API_TEST_REDIS_URL: redis://localhost:6379/15
+      UV_THREADPOOL_SIZE: "16"
     steps:
       - uses: actions/checkout@v4
+      # Microsoft ODBC Driver 18, used by the msnodesqlv8 SQL Server driver
+      - run: |
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/$(lsb_release -rs)/prod $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update && sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -51,12 +58,12 @@ jobs:
       - run: pnpm --filter @erp/web-customer exec playwright install --with-deps chromium
       - run: pnpm --filter @erp/web-customer test:e2e
         env:
-          E2E_DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_e2e?schema=public
+          E2E_DATABASE_URL: "Driver={ODBC Driver 18 for SQL Server};Server=localhost,1433;UID=sa;PWD=Ci_Passw0rd!;TrustServerCertificate=yes;Database=VelvetCrust_e2e;"
           E2E_REDIS_URL: redis://localhost:6379/13
       # Staff dashboard: real API + production build in a browser
       - run: pnpm --filter @erp/web-admin test:e2e
         env:
-          E2E_DATABASE_URL: postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_e2e?schema=public
+          E2E_DATABASE_URL: "Driver={ODBC Driver 18 for SQL Server};Server=localhost,1433;UID=sa;PWD=Ci_Passw0rd!;TrustServerCertificate=yes;Database=VelvetCrust_e2e;"
           E2E_REDIS_URL: redis://localhost:6379/12
       # Mobile app: Android and iOS JavaScript bundles must compile
       - run: pnpm --filter @erp/mobile-customer bundle:check

@@ -99,7 +99,7 @@ export class TokenService {
       return created;
     });
     await this.authState.invalidateSession(session.id);
-    return this.buildTokens(session.user, next.id, newSecret, expiresAt);
+    return this.buildTokens({ id: session.user.id, type: session.user.type as AccessTokenClaims["typ"] }, next.id, newSecret, expiresAt);
   }
 
   async revoke(sessionId: string): Promise<void> {

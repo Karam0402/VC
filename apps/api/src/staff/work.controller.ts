@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import type { Prisma } from "@erp/database";
+import { toJson, type Prisma } from "@erp/database";
 import { PERMISSIONS } from "@erp/shared-types";
 import { attendanceQuerySchema, createShiftsSchema, markAttendanceSchema, rosterQuerySchema, taskQuerySchema, taskSchema, taskStatusSchema, updateShiftSchema, updateTaskSchema } from "@erp/validation";
 import type { z } from "zod";
@@ -233,7 +233,7 @@ export class WorkController {
       branchId,
       ...(q.status === "OPEN" ? { status: { in: ["TODO", "IN_PROGRESS"] } } : q.status ? { status: q.status } : {}),
       ...(q.assigneeId ? { assigneeId: q.assigneeId } : {}),
-      ...(q.q ? { title: { contains: q.q, mode: "insensitive" } } : {}),
+      ...(q.q ? { title: { contains: q.q } } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([this.prisma.staffTask.findMany({ where, include: this.taskInclude, orderBy: [{ status: "asc" }, { dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }), this.prisma.staffTask.count({ where })]);
     return { data: rows.map((t) => this.presentTask(t)), meta: pageMeta(q.page, q.pageSize, total) };
@@ -275,7 +275,7 @@ export class WorkController {
 
   private async notifyAssignee(staffId: string, title: string, taskId: string) {
     const s = await this.prisma.staffProfile.findUnique({ where: { id: staffId }, select: { userId: true } });
-    if (s) await this.prisma.notification.create({ data: { userId: s.userId, channel: "IN_APP", type: "TASK_ASSIGNED", title: "New task for you", body: title, data: { taskId, link: "/my-day" }, status: "SENT", sentAt: new Date() } });
+    if (s) await this.prisma.notification.create({ data: { userId: s.userId, channel: "IN_APP", type: "TASK_ASSIGNED", title: "New task for you", body: title, data: toJson({ taskId, link: "/my-day" }), status: "SENT", sentAt: new Date() } });
   }
 
   @Post("me/tasks/:id/status")

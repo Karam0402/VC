@@ -60,7 +60,7 @@ export class AuthStateService {
     const staffInactive = user.type !== "CUSTOMER" && user.staffProfile !== null && !user.staffProfile.isActive;
     const state: CachedAuthState = {
       userId,
-      type: user.type,
+      type: user.type as CachedAuthState["type"],
       active: user.status === "ACTIVE" && user.deletedAt === null && !staffInactive,
       sessionRevoked: session.revokedAt !== null || session.expiresAt < new Date(),
       homeBranchId: user.staffProfile?.branchId ?? null,

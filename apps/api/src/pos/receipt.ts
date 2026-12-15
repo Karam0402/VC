@@ -3,6 +3,7 @@
  * The same lines are sent as plain text (for the browser print view) and as ESC/POS bytes
  * (for a direct printer bridge). Text is ASCII only: thermal code pages have no ₹ sign.
  */
+import { fromJson } from "@erp/database";
 import type { SaleRow } from "./pos.service";
 
 export interface ReceiptContext {
@@ -92,7 +93,7 @@ export function receiptLines(sale: SaleRow, ctx: ReceiptContext, widthMm: 58 | 8
   for (const i of sale.items) {
     const name = i.variantName && i.variantName !== "Regular" ? `${i.productName} (${i.variantName})` : i.productName;
     wrap(name, W).forEach((t) => L.push({ text: t }));
-    for (const a of i.addons as Array<{ name: string; quantity: number }>)
+    for (const a of fromJson<Array<{ name: string; quantity: number }>>(i.addons, []))
       L.push({
         text: ascii(`  + ${a.name}${a.quantity > 1 ? ` x${a.quantity}` : ""}`).slice(0, W),
       });
