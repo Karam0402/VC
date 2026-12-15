@@ -32,11 +32,11 @@ interface Totals {
  * Dates are IST calendar days.
  */
 const SALES_CTE = Prisma.sql`WITH sales AS (
-    SELECT o.id, o.placed_at AS at, o.status = 'CANCELLED' AS cancelled, o.grand_total, o.amount_refunded,
-           o.payment_provider::text AS pay, o.channel::text AS channel, o.fulfillment_type::text AS fulfil, o.branch_id
+    SELECT o.id, o.placed_at AS at, CASE WHEN o.status = 'CANCELLED' THEN 1 ELSE 0 END AS cancelled, o.grand_total, o.amount_refunded,
+           o.payment_provider AS pay, o.channel AS channel, o.fulfillment_type AS fulfil, o.branch_id
     FROM orders o WHERE o.placed_at IS NOT NULL
     UNION ALL
-    SELECT s.id, s.completed_at, s.status = 'CANCELLED', s.grand_total, s.amount_refunded, 'STORE', 'POS', 'COUNTER', s.branch_id
+    SELECT s.id, s.completed_at, CASE WHEN s.status = 'CANCELLED' THEN 1 ELSE 0 END, s.grand_total, s.amount_refunded, 'STORE', 'POS', 'COUNTER', s.branch_id
     FROM pos_sales s WHERE s.completed_at IS NOT NULL AND s.bill_number IS NOT NULL
   ) `;
 @ApiTags("admin: dashboard")
@@ -54,7 +54,7 @@ export class AdminDashboardController {
     const start = istStartOfDay(from);
     const end = istStartOfDay(addDays(from, span));
     const prevStart = istStartOfDay(addDays(from, -span));
-    const branch = auth.branchId ? Prisma.sql`AND o.branch_id = ${auth.branchId}::uuid` : Prisma.empty;
+    const branch = auth.branchId ? Prisma.sql`AND o.branch_id = ${auth.branchId}` : Prisma.empty;
     const branchWhere = auth.branchId ? { branchId: auth.branchId } : {};
 
     const [current, previous, series, top, byPayment, byChannel, byFulfillment, active, recent] = await Promise.all([
@@ -64,9 +64,9 @@ export class AdminDashboardController {
         Array<{ day: string; orders: bigint; sales: Prisma.Decimal }>
       >`
         ${SALES_CTE}
-        SELECT to_char(o.at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
-        FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND NOT o.cancelled ${branch}
-        GROUP BY 1 ORDER BY 1`,
+        SELECT CONVERT(char(10), DATEADD(minute, 330, o.at), 23) AS day, COUNT(*) AS orders, COALESCE(SUM(o.grand_total - o.amount_refunded), 0) AS sales
+        FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND o.cancelled = 0 ${branch}
+        GROUP BY CONVERT(char(10), DATEADD(minute, 330, o.at), 23) ORDER BY 1`,
       this.prisma.$queryRaw<
         Array<{
           name: string;
@@ -74,15 +74,15 @@ export class AdminDashboardController {
           revenue: Prisma.Decimal;
         }>
       >`
-        SELECT name, sum(quantity) AS quantity, sum(revenue) AS revenue FROM (
-          SELECT i.product_name AS name, i.quantity::numeric AS quantity, i.line_total AS revenue
+        SELECT TOP (8) name, SUM(quantity) AS quantity, SUM(revenue) AS revenue FROM (
+          SELECT i.product_name AS name, CAST(i.quantity AS DECIMAL(14,3)) AS quantity, i.line_total AS revenue
           FROM order_items i JOIN orders o ON o.id = i.order_id
           WHERE o.placed_at >= ${start} AND o.placed_at < ${end} AND o.status <> 'CANCELLED' ${branch}
           UNION ALL
           SELECT i.product_name, i.quantity, i.line_total
           FROM pos_sale_items i JOIN pos_sales o ON o.id = i.pos_sale_id
           WHERE o.completed_at >= ${start} AND o.completed_at < ${end} AND o.status IN ('COMPLETED', 'REFUNDED') ${branch}
-        ) x GROUP BY name ORDER BY revenue DESC LIMIT 8`,
+        ) x GROUP BY name ORDER BY SUM(revenue) DESC`,
       this.groupSum("pay", start, end, branch),
       this.groupSum("channel", start, end, branch),
       this.groupSum("fulfil", start, end, branch),
@@ -152,10 +152,10 @@ export class AdminDashboardController {
       }>
     >`
       ${SALES_CTE}
-      SELECT count(*) FILTER (WHERE NOT o.cancelled) AS orders,
-             sum(o.grand_total) FILTER (WHERE NOT o.cancelled) AS gross,
-             sum(o.amount_refunded) FILTER (WHERE NOT o.cancelled) AS refunds,
-             count(*) FILTER (WHERE o.cancelled) AS cancelled
+      SELECT SUM(CASE WHEN o.cancelled = 0 THEN 1 ELSE 0 END) AS orders,
+             SUM(CASE WHEN o.cancelled = 0 THEN o.grand_total END) AS gross,
+             SUM(CASE WHEN o.cancelled = 0 THEN o.amount_refunded END) AS refunds,
+             SUM(CASE WHEN o.cancelled = 1 THEN 1 ELSE 0 END) AS cancelled
       FROM sales o WHERE o.at >= ${start} AND o.at < ${end} ${branch}`;
     const newCustomers = await this.prisma.user.count({
       where: {
@@ -189,9 +189,9 @@ export class AdminDashboardController {
       Array<{ key: string | null; orders: bigint; sales: Prisma.Decimal }>
     >`
       ${SALES_CTE}
-      SELECT ${Prisma.raw(`o.${column}`)} AS key, count(*) AS orders, coalesce(sum(o.grand_total - o.amount_refunded), 0) AS sales
-      FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND NOT o.cancelled ${branch}
-      GROUP BY 1 ORDER BY sales DESC`;
+      SELECT ${Prisma.raw(`o.${column}`)} AS [key], COUNT(*) AS orders, COALESCE(SUM(o.grand_total - o.amount_refunded), 0) AS sales
+      FROM sales o WHERE o.at >= ${start} AND o.at < ${end} AND o.cancelled = 0 ${branch}
+      GROUP BY ${Prisma.raw(`o.${column}`)} ORDER BY 3 DESC`;
     return rows.map((r) => ({ key: r.key ?? "UNKNOWN", orders: Number(r.orders), sales: r.sales.toFixed(2) }));
   }
 }

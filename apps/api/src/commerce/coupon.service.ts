@@ -67,10 +67,10 @@ export class CouponService {
     }
     const rule: PricingCoupon = {
       code: coupon.code,
-      scope: coupon.scope,
+      scope: coupon.scope as PricingCoupon["scope"],
       productIds: coupon.products.map((x) => x.productId),
       categoryIds: coupon.categories.map((x) => x.categoryId),
-      discountType: coupon.discountType,
+      discountType: coupon.discountType as PricingCoupon["discountType"],
       discountValue: coupon.discountType === "FIXED" ? rupeesToPaise(coupon.discountValue.toFixed(2)) : Number(coupon.discountValue),
       maxDiscount: coupon.maxDiscount ? rupeesToPaise(coupon.maxDiscount.toFixed(2)) : null,
       minOrderValue: rupeesToPaise(coupon.minOrderValue.toFixed(2)),

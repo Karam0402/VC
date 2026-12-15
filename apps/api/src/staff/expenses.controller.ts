@@ -61,7 +61,7 @@ export class ExpensesController {
       deletedAt: null,
       ...(q.from || q.to ? { expenseDate: { ...(q.from ? { gte: day(q.from) } : {}), ...(q.to ? { lte: day(q.to) } : {}) } } : {}),
       ...(q.categoryId ? { categoryId: q.categoryId } : {}),
-      ...(q.q ? { OR: [{ paidTo: { contains: q.q, mode: "insensitive" } }, { notes: { contains: q.q, mode: "insensitive" } }, { reference: { contains: q.q, mode: "insensitive" } }] } : {}),
+      ...(q.q ? { OR: [{ paidTo: { contains: q.q } }, { notes: { contains: q.q } }, { reference: { contains: q.q } }] } : {}),
     };
     const [rows, total, sum] = await this.prisma.$transaction([
       this.prisma.expense.findMany({ where, include: { category: { select: { id: true, name: true } } }, orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),

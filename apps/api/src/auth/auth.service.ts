@@ -233,7 +233,7 @@ export class AuthService {
     if (user.deletedAt || user.status !== "ACTIVE") {
       throw AppException.forbidden("This account is not active. Please contact the store.", "ACCOUNT_INACTIVE");
     }
-    const tokens = await this.tokens.issue(user, client);
+    const tokens = await this.tokens.issue({ id: user.id, type: user.type as "CUSTOMER" | "STAFF" | "ADMIN" }, client);
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return { tokens, user: toPublicUser(user), isNewUser };
   }

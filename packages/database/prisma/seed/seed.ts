@@ -48,10 +48,10 @@ export async function seed(prisma: PrismaClient, opts: SeedOptions = {}): Promis
   }
   // OWNER always holds every permission, including ones added in later releases.
   const owner = await prisma.role.findUniqueOrThrow({ where: { code: "OWNER" } });
-  await prisma.rolePermission.createMany({
-    data: [...permissionIds.values()].map((permissionId) => ({ roleId: owner.id, permissionId })),
-    skipDuplicates: true,
-  });
+  // (SQL Server has no skipDuplicates: insert only the links the owner role doesn't have yet.)
+  const held = new Set((await prisma.rolePermission.findMany({ where: { roleId: owner.id }, select: { permissionId: true } })).map((r) => r.permissionId));
+  const missing = [...permissionIds.values()].filter((permissionId) => !held.has(permissionId));
+  if (missing.length) await prisma.rolePermission.createMany({ data: missing.map((permissionId) => ({ roleId: owner.id, permissionId })) });
   log(`roles: ${DEFAULT_ROLES.length}, permissions: ${ALL_PERMISSIONS.length}`);
 
   // 2. Business settings and the first branch
@@ -59,15 +59,15 @@ export async function seed(prisma: PrismaClient, opts: SeedOptions = {}): Promis
     await prisma.businessSettings.create({
       data: {
         businessName: process.env.SEED_BUSINESS_NAME ?? "My Food & Bakery",
-        invoiceConfig: { prefix: "INV", paperSize: "80mm", showLogo: true },
-        notificationConfig: {
+        invoiceConfig: JSON.stringify({ prefix: "INV", paperSize: "80mm", showLogo: true }),
+        notificationConfig: JSON.stringify({
           ORDER_PLACED: ["PUSH", "WHATSAPP"],
           ORDER_STATUS: ["PUSH"],
           PAYMENT_CONFIRMED: ["PUSH", "EMAIL"],
           LOW_STOCK: ["IN_APP", "EMAIL"],
           EXPIRY_ALERT: ["IN_APP"],
-        },
-        paymentConfig: { methods: ["UPI", "CARD", "NET_BANKING", "CASH_ON_DELIVERY", "STORE"] },
+        }),
+        paymentConfig: JSON.stringify({ methods: ["UPI", "CARD", "NET_BANKING", "CASH_ON_DELIVERY", "STORE"] }),
       },
     });
   }
@@ -103,7 +103,7 @@ export async function seed(prisma: PrismaClient, opts: SeedOptions = {}): Promis
   }
   if (branchIsNew) await prisma.posTerminal.upsert({
     where: { branchId_code: { branchId: branch.id, code: "POS1" } },
-    create: { branchId: branch.id, code: "POS1", name: "Counter 1", printerConfig: { paperWidthMm: 80 } },
+    create: { branchId: branch.id, code: "POS1", name: "Counter 1", printerConfig: JSON.stringify({ paperWidthMm: 80 }) },
     update: {},
   });
 

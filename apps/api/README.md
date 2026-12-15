@@ -2,7 +2,7 @@
 
 Phase 2 built the foundation (`common`, `config`, `auth`, `roles`, `users`, `health`). Each later phase adds its module folder from the table below.
 
-Run: `pnpm --filter @erp/api dev` (see `docs/setup/SETUP.md`). Tests: `pnpm --filter @erp/api test` (needs Postgres and Redis).
+Run: `pnpm --filter @erp/api dev` (see `docs/setup/SETUP.md`). Tests: `pnpm --filter @erp/api test` (needs SQL Server and Redis).
 
 | Folder | Module | Phase |
 |---|---|---|

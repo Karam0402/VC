@@ -9,7 +9,7 @@ import { defineConfig, devices } from "@playwright/test";
 export const E2E = {
   apiPort: 4200,
   webPort: 3200,
-  databaseUrl: process.env.E2E_DATABASE_URL ?? "postgresql://erp:erp_dev_password@localhost:5432/food_bakery_erp_e2e?schema=public",
+  databaseUrl: process.env.E2E_DATABASE_URL ?? "Driver={ODBC Driver 18 for SQL Server};Server=localhost\\SQLEXPRESS;Trusted_Connection=yes;TrustServerCertificate=yes;Database=VelvetCrust_e2e;",
   redisUrl: process.env.E2E_REDIS_URL ?? "redis://localhost:6379/12",
   apiLog: "e2e/.api.log",
 };

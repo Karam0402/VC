@@ -102,7 +102,7 @@ export class ProductionController {
   @Get("products")
   async products(@Query("q") q?: string) {
     const rows = await this.prisma.product.findMany({
-      where: { deletedAt: null, ...(q?.trim() ? { name: { contains: q.trim(), mode: "insensitive" } } : {}) },
+      where: { deletedAt: null, ...(q?.trim() ? { name: { contains: q.trim() } } : {}) },
       select: { id: true, name: true, catalogType: true, variants: { where: { deletedAt: null }, select: { id: true, name: true, sellingPrice: true, trackStock: true }, orderBy: { displayOrder: "asc" } }, recipes: { where: { isActive: true }, select: { id: true, productVariantId: true } } },
       orderBy: { name: "asc" },
       take: 300,
@@ -238,7 +238,7 @@ export class ProductionController {
       branchId,
       ...(q.date ? { scheduledDate: day(q.date) } : {}),
       ...(q.status === "OPEN" ? { status: { in: ["PLANNED", "IN_PROGRESS"] } } : q.status ? { status: q.status as Prisma.ProductionOrderWhereInput["status"] } : {}),
-      ...(q.q ? { productionNumber: { contains: q.q, mode: "insensitive" } } : {}),
+      ...(q.q ? { productionNumber: { contains: q.q } } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([this.prisma.productionOrder.findMany({ where, include: orderInclude, orderBy: [{ scheduledDate: "desc" }, { priority: "desc" }, { createdAt: "asc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }), this.prisma.productionOrder.count({ where })]);
     return { data: await Promise.all(rows.map((o) => this.presentOrder(o, branchId))), meta: pageMeta(q.page, q.pageSize, total) };

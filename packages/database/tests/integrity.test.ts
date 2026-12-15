@@ -18,7 +18,7 @@ async function makeStaff() {
 }
 
 describe("database-level business rules", () => {
-  it("treats emails case-insensitively (citext)", async () => {
+  it("treats emails case-insensitively (collation)", async () => {
     await prisma.user.create({ data: { email: "Priya@Example.com" } });
     await expect(prisma.user.create({ data: { email: "priya@example.COM" } })).rejects.toThrow();
   });

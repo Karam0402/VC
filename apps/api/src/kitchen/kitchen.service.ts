@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import type { KitchenStation, Prisma } from "@erp/database";
+import { fromJson, type KitchenStation, type Prisma } from "@erp/database";
 import type { Namespace } from "socket.io";
 
 type Tx = Prisma.TransactionClient;
@@ -83,7 +83,7 @@ export class KitchenService {
           posSaleId: saleId,
           items: {
             create: lines.map((l) => {
-              const addons = (l.addons as Array<{ name: string; quantity: number }> | null) ?? [];
+              const addons = fromJson<Array<{ name: string; quantity: number }>>(l.addons, []);
               return { posSaleItemId: l.id, name: `${l.productName}${l.variantName ? ` (${l.variantName})` : ""}`, quantity: Math.round(Number(l.quantity)), notes: addons.length ? `+ ${addons.map((a) => `${a.name}${a.quantity > 1 ? ` ×${a.quantity}` : ""}`).join(", ")}` : null };
             }),
           },

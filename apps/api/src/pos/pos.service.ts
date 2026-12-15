@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { Prisma, type PaymentMethod, type PosSale } from "@erp/database";
+import { fromJson, Prisma, toJson, type PaymentMethod, type PosSale, type PosSessionStatus } from "@erp/database";
 import { paiseToRupees, pointsEarned, rupeesToPaise, type PermissionCode, type PricingResult } from "@erp/shared-types";
 import type { CreatePosSaleInput, PosCartInput } from "@erp/validation";
 import type { AuthContext } from "../auth/auth-context";
@@ -365,7 +365,7 @@ export class PosService {
     const report = await this.shiftReport(sessionId);
     await this.prisma.posSession.update({
       where: { id: sessionId },
-      data: { closingSummary: report as unknown as Prisma.InputJsonValue },
+      data: { closingSummary: toJson(report) },
     });
     await this.audit.log({
       actorId: auth.userId,
@@ -574,7 +574,7 @@ export class PosService {
         kitchenStation: l.kitchenStation,
         quantity: new Prisma.Decimal(l.quantity),
         unitPrice: D(l.unitPrice + l.addonsTotal),
-        addons: l.addons as unknown as Prisma.InputJsonValue,
+        addons: toJson(l.addons),
         lineSubtotal: D(pl.lineSubtotal),
         discountAmount: D(pl.couponDiscount + pl.manualDiscount + pl.loyaltyDiscount),
         taxRate: new Prisma.Decimal(l.taxRatePercent),
@@ -727,7 +727,7 @@ export class PosService {
       });
 
       if (c.coupon) {
-        const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id}::uuid AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
+        const n = await tx.$executeRaw`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${c.coupon.id} AND (usage_limit_total IS NULL OR used_count < usage_limit_total)`;
         if (n !== 1) throw new AppException("COUPON_EXHAUSTED", "This coupon has just been fully used");
         await tx.couponUsage.create({
           data: {
@@ -740,7 +740,7 @@ export class PosService {
       }
       if (c.customer && p.loyaltyPointsRedeemed > 0) {
         const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`
-          UPDATE users SET loyalty_balance = loyalty_balance - ${p.loyaltyPointsRedeemed} WHERE id = ${c.customer.id}::uuid AND loyalty_balance >= ${p.loyaltyPointsRedeemed} RETURNING loyalty_balance`;
+          UPDATE users SET loyalty_balance = loyalty_balance - ${p.loyaltyPointsRedeemed} OUTPUT inserted.loyalty_balance WHERE id = ${c.customer.id} AND loyalty_balance >= ${p.loyaltyPointsRedeemed}`;
         if (!rows[0]) throw new AppException("LOYALTY_BALANCE", "The customer no longer has enough points");
         await tx.loyaltyTransaction.create({
           data: {
@@ -755,7 +755,7 @@ export class PosService {
         });
       }
       if (c.customer && earned > 0) {
-        const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`UPDATE users SET loyalty_balance = loyalty_balance + ${earned} WHERE id = ${c.customer.id}::uuid RETURNING loyalty_balance`;
+        const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`UPDATE users SET loyalty_balance = loyalty_balance + ${earned} OUTPUT inserted.loyalty_balance WHERE id = ${c.customer.id}`;
         await tx.loyaltyTransaction.create({
           data: {
             userId: c.customer.id,
@@ -933,7 +933,7 @@ export class PosService {
       if (delta !== 0) {
         // Never below zero: if they already spent the points they earned, take what is there.
         const rows = await tx.$queryRaw<{ loyalty_balance: number }[]>`
-          UPDATE users SET loyalty_balance = GREATEST(0, loyalty_balance + ${delta}) WHERE id = ${sale.customerId}::uuid RETURNING loyalty_balance`;
+          UPDATE users SET loyalty_balance = CASE WHEN loyalty_balance + ${delta} > 0 THEN loyalty_balance + ${delta} ELSE 0 END OUTPUT inserted.loyalty_balance WHERE id = ${sale.customerId}`;
         await tx.loyaltyTransaction.create({
           data: {
             userId: sale.customerId,
@@ -949,7 +949,7 @@ export class PosService {
     }
     if (share >= 1 && sale.couponId) {
       await tx.couponUsage.deleteMany({ where: { posSaleId: sale.id } });
-      await tx.$executeRaw`UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE id = ${sale.couponId}::uuid`;
+      await tx.$executeRaw`UPDATE coupons SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id = ${sale.couponId}`;
     }
   }
 
@@ -975,10 +975,10 @@ export class PosService {
 
     const returned = new Map<string, number>();
     for (const r of sale.refunds)
-      for (const it of r.items as Array<{
+      for (const it of fromJson<Array<{
         posSaleItemId: string;
         quantity: number;
-      }>)
+      }>>(r.items, []))
         returned.set(it.posSaleItemId, (returned.get(it.posSaleItemId) ?? 0) + it.quantity);
     const lines: Array<{
       posSaleItemId: string;
@@ -1032,8 +1032,8 @@ export class PosService {
     const refund = await this.prisma.$transaction(async (tx) => {
       const n = await tx.$executeRaw`
         UPDATE pos_sales SET amount_refunded = amount_refunded + ${D(amount)},
-          status = CASE WHEN amount_refunded + ${D(amount)} >= grand_total THEN 'REFUNDED'::"PosSaleStatus" ELSE status END, updated_at = now()
-        WHERE id = ${saleId}::uuid AND status = 'COMPLETED' AND amount_refunded = ${sale.amountRefunded}`;
+          status = CASE WHEN amount_refunded + ${D(amount)} >= grand_total THEN 'REFUNDED' ELSE status END, updated_at = SYSUTCDATETIME()
+        WHERE id = ${saleId} AND status = 'COMPLETED' AND amount_refunded = ${sale.amountRefunded}`;
       if (n !== 1) throw AppException.conflict("STALE_SALE", "This bill changed a moment ago. Please try again.");
       const cn = await this.docs.next(tx, sale.branchId, "CREDIT_NOTE");
       const sum = (f: (l: (typeof lines)[number]) => number) => lines.reduce((s, l) => s + f(l), 0);
@@ -1067,11 +1067,13 @@ export class PosService {
           approvedById: approverId,
           processedAt: new Date(),
           creditNoteNumber: cn,
-          items: lines.map((l) => ({
-            posSaleItemId: l.posSaleItemId,
-            quantity: l.quantity,
-            amount: paiseToRupees(l.amount),
-          })),
+          items: toJson(
+            lines.map((l) => ({
+              posSaleItemId: l.posSaleItemId,
+              quantity: l.quantity,
+              amount: paiseToRupees(l.amount),
+            })),
+          ),
         },
       });
       if (cashSession)
@@ -1141,7 +1143,7 @@ export class PosService {
       cashier: s.openedBy.user.fullName,
       openedAt: s.openedAt,
       closedAt: s.closedAt,
-      status: s.status,
+      status: s.status as PosSessionStatus,
       ...r,
       cash: {
         opening: m("OPENING_FLOAT").toFixed(2),
@@ -1250,7 +1252,7 @@ export class PosService {
       netSales: (sums._sum.grandTotal ?? z).minus(refundTotal).toFixed(2),
       byMethod: payments
         .map((x) => ({
-          method: x.method,
+          method: x.method as PaymentMethod,
           amount: (x._sum.amount ?? z).minus(x.method === "CASH" ? change : 0).toFixed(2),
           count: x._count,
         }))
@@ -1296,14 +1298,14 @@ export function presentSale(s: SaleRow) {
       sku: i.sku,
       quantity: Number(i.quantity),
       unitPrice: i.unitPrice.toFixed(2),
-      addons: (
-        i.addons as Array<{
+      addons: fromJson<
+        Array<{
           addonId: string;
           name: string;
           unitPrice: number;
           quantity: number;
         }>
-      ).map((a) => ({
+      >(i.addons, []).map((a) => ({
         addonId: a.addonId,
         name: a.name,
         quantity: a.quantity,
@@ -1338,7 +1340,7 @@ export function presentSale(s: SaleRow) {
       method: r.method,
       reason: r.reason,
       creditNoteNumber: r.creditNoteNumber,
-      items: (r.items as Array<{ posSaleItemId: string; quantity: number; amount: string }>).map((i) => ({ itemId: i.posSaleItemId, quantity: i.quantity, amount: i.amount })),
+      items: fromJson<Array<{ posSaleItemId: string; quantity: number; amount: string }>>(r.items, []).map((i) => ({ itemId: i.posSaleItemId, quantity: i.quantity, amount: i.amount })),
       createdAt: r.createdAt,
     })),
     loyaltyPointsEarned: s.loyaltyPointsEarned,

@@ -48,7 +48,7 @@ export class InventoryController {
       deletedAt: null,
       ...(q.active === "all" ? {} : { isActive: q.active === "true" }),
       ...(q.kind ? { kind: q.kind } : {}),
-      ...(q.q ? { OR: [{ name: { contains: q.q, mode: "insensitive" } }, { sku: { contains: q.q, mode: "insensitive" } }, { ingredient: { category: { contains: q.q, mode: "insensitive" } } }] } : {}),
+      ...(q.q ? { OR: [{ name: { contains: q.q } }, { sku: { contains: q.q } }, { ingredient: { category: { contains: q.q } } }] } : {}),
       // Finished goods only while their product size still tracks stock.
       AND: [{ OR: [{ kind: { not: "FINISHED_PRODUCT" } }, { productVariant: { trackStock: true, deletedAt: null } }] }],
     };
@@ -66,10 +66,10 @@ export class InventoryController {
     const soon = ids.length
       ? await this.prisma.$queryRaw<Array<{ id: string; near: Prisma.Decimal; expired: Prisma.Decimal }>>`
           SELECT b.inventory_item_id AS id,
-                 COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expires_at > ${now} AND b.expires_at <= ${now}::timestamptz + make_interval(hours => i.near_expiry_hours)), 0) AS near,
-                 COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expires_at <= ${now}), 0) AS expired
+                 COALESCE(SUM(CASE WHEN b.expires_at > ${now} AND b.expires_at <= DATEADD(hour, i.near_expiry_hours, CAST(${now} AS DATETIME2)) THEN b.quantity_remaining END), 0) AS near,
+                 COALESCE(SUM(CASE WHEN b.expires_at <= ${now} THEN b.quantity_remaining END), 0) AS expired
           FROM stock_batches b JOIN inventory_items i ON i.id = b.inventory_item_id
-          WHERE b.branch_id = ${branchId}::uuid AND b.quantity_remaining > 0 AND b.inventory_item_id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+          WHERE b.branch_id = ${branchId} AND b.quantity_remaining > 0 AND b.inventory_item_id IN (${Prisma.join(ids)})
           GROUP BY b.inventory_item_id`
       : [];
     const soonBy = new Map(soon.map((s) => [s.id, s]));
@@ -291,7 +291,7 @@ export class InventoryController {
     let diff = ZERO;
     await this.prisma.$transaction(async (tx) => {
       await tx.stockLevel.upsert({ where: { branchId_inventoryItemId: { branchId, inventoryItemId: item.id } }, create: { branchId, inventoryItemId: item.id }, update: {} });
-      const [level] = await tx.$queryRaw<Array<{ q: Prisma.Decimal }>>`SELECT quantity_on_hand AS q FROM stock_levels WHERE branch_id = ${branchId}::uuid AND inventory_item_id = ${item.id}::uuid FOR UPDATE`;
+      const [level] = await tx.$queryRaw<Array<{ q: Prisma.Decimal }>>`SELECT quantity_on_hand AS q FROM stock_levels WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE branch_id = ${branchId} AND inventory_item_id = ${item.id}`;
       diff = D(b.countedQuantity).minus(level!.q);
       const reason = `Stock count: ${b.reason}`;
       if (diff.gt(0)) await this.stock.add(tx, { branchId, inventoryItemId: item.id, quantity: diff, type: "ADJUSTMENT_IN", referenceType: "STOCK_COUNT", referenceId: ref, idempotencyKey: `COUNT:${ref}`, reason, performedById: auth.userId });

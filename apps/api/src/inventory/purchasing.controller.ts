@@ -59,7 +59,7 @@ export class PurchasingController {
 
   @Get("suppliers")
   async suppliers(@Query("q") q?: string, @Query("active") active?: string) {
-    const rows = await this.prisma.supplier.findMany({ where: { deletedAt: null, ...(active === "all" ? {} : { isActive: true }), ...(q?.trim() ? { OR: [{ name: { contains: q.trim(), mode: "insensitive" } }, { phone: { contains: q.trim() } }, { gstin: { contains: q.trim().toUpperCase() } }] } : {}) }, orderBy: { name: "asc" }, take: 200 });
+    const rows = await this.prisma.supplier.findMany({ where: { deletedAt: null, ...(active === "all" ? {} : { isActive: true }), ...(q?.trim() ? { OR: [{ name: { contains: q.trim() } }, { phone: { contains: q.trim() } }, { gstin: { contains: q.trim().toUpperCase() } }] } : {}) }, orderBy: { name: "asc" }, take: 200 });
     const bal = await this.balances(rows.map((r) => r.id));
     return { data: rows.map((s) => this.presentSupplier(s, bal.get(s.id))) };
   }
@@ -147,7 +147,7 @@ export class PurchasingController {
   @ApiZodQuery(purchaseQuerySchema)
   async orders(@CurrentUser() auth: AuthContext, @Query(new ZodPipe(purchaseQuerySchema)) q: z.infer<typeof purchaseQuerySchema>) {
     const branchId = await branchFor(this.prisma, auth);
-    const where: Prisma.PurchaseOrderWhereInput = { branchId, ...(q.status ? { status: q.status as Prisma.PurchaseOrderWhereInput["status"] } : {}), ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...(q.q ? { OR: [{ poNumber: { contains: q.q, mode: "insensitive" } }, { supplier: { name: { contains: q.q, mode: "insensitive" } } }] } : {}) };
+    const where: Prisma.PurchaseOrderWhereInput = { branchId, ...(q.status ? { status: q.status as Prisma.PurchaseOrderWhereInput["status"] } : {}), ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...(q.q ? { OR: [{ poNumber: { contains: q.q } }, { supplier: { name: { contains: q.q } } }] } : {}) };
     const [rows, total] = await this.prisma.$transaction([this.prisma.purchaseOrder.findMany({ where, include: poInclude, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }), this.prisma.purchaseOrder.count({ where })]);
     return { data: rows.map((o) => this.presentOrder(o)), meta: pageMeta(q.page, q.pageSize, total) };
   }
@@ -237,7 +237,7 @@ export class PurchasingController {
   @ApiZodQuery(purchaseQuerySchema)
   async receipts(@CurrentUser() auth: AuthContext, @Query(new ZodPipe(purchaseQuerySchema)) q: z.infer<typeof purchaseQuerySchema>) {
     const branchId = await branchFor(this.prisma, auth);
-    const where: Prisma.GoodsReceiptWhereInput = { branchId, ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...(q.q ? { OR: [{ grnNumber: { contains: q.q, mode: "insensitive" } }, { supplier: { name: { contains: q.q, mode: "insensitive" } } }] } : {}) };
+    const where: Prisma.GoodsReceiptWhereInput = { branchId, ...(q.supplierId ? { supplierId: q.supplierId } : {}), ...(q.q ? { OR: [{ grnNumber: { contains: q.q } }, { supplier: { name: { contains: q.q } } }] } : {}) };
     const [rows, total] = await this.prisma.$transaction([this.prisma.goodsReceipt.findMany({ where, include: grnInclude, orderBy: { receivedAt: "desc" }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }), this.prisma.goodsReceipt.count({ where })]);
     return { data: rows.map((g) => this.presentReceipt(g)), meta: pageMeta(q.page, q.pageSize, total) };
   }
@@ -260,7 +260,7 @@ export class PurchasingController {
     const g = await this.prisma.$transaction(async (tx) => {
       let po: Prisma.PurchaseOrderGetPayload<{ include: { items: true } }> | null = null;
       if (b.purchaseOrderId) {
-        await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${b.purchaseOrderId}::uuid FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM purchase_orders WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE id = ${b.purchaseOrderId}`;
         po = await tx.purchaseOrder.findUnique({ where: { id: b.purchaseOrderId }, include: { items: true } });
         if (!po || po.branchId !== branchId) throw AppException.validation([{ path: "purchaseOrderId", message: "Purchase order not found" }]);
         if (po.supplierId !== supplier.id) throw AppException.validation([{ path: "purchaseOrderId", message: "This purchase order is for another supplier" }]);
@@ -335,7 +335,7 @@ export class PurchasingController {
       branchId,
       ...(q.status === "OPEN" ? { status: { in: ["UNPAID", "PARTIALLY_PAID"] } } : q.status ? { status: q.status as Prisma.PurchaseInvoiceWhereInput["status"] } : {}),
       ...(q.supplierId ? { supplierId: q.supplierId } : {}),
-      ...(q.q ? { OR: [{ invoiceNumber: { contains: q.q, mode: "insensitive" } }, { supplier: { name: { contains: q.q, mode: "insensitive" } } }] } : {}),
+      ...(q.q ? { OR: [{ invoiceNumber: { contains: q.q } }, { supplier: { name: { contains: q.q } } }] } : {}),
     };
     const [rows, total, open] = await this.prisma.$transaction([
       this.prisma.purchaseInvoice.findMany({ where, include: invoiceInclude, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { invoiceDate: "asc" }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
@@ -384,9 +384,9 @@ export class PurchasingController {
     const amount = D(b.amount);
     const p = await this.prisma.$transaction(async (tx) => {
       const open = await tx.$queryRaw<Array<{ id: string; invoice_number: string; total_amount: Prisma.Decimal; amount_paid: Prisma.Decimal }>>`
-        SELECT id, invoice_number, total_amount, amount_paid FROM purchase_invoices
-        WHERE supplier_id = ${supplier.id}::uuid AND status IN ('UNPAID', 'PARTIALLY_PAID')
-        ORDER BY invoice_date ASC, created_at ASC FOR UPDATE`;
+        SELECT id, invoice_number, total_amount, amount_paid FROM purchase_invoices WITH (UPDLOCK, ROWLOCK, HOLDLOCK)
+        WHERE supplier_id = ${supplier.id} AND status IN ('UNPAID', 'PARTIALLY_PAID')
+        ORDER BY invoice_date ASC, created_at ASC`;
       const dueOf = new Map(open.map((i) => [i.id, D(i.total_amount).minus(i.amount_paid)]));
       let plan: Array<{ invoiceId: string; amount: Prisma.Decimal }>;
       if (b.allocations?.length) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { DocumentType, Prisma } from "@erp/database";
 
@@ -49,14 +50,16 @@ export class DocumentNumberService {
     const fy = financialYear(at);
     const prefix = DEFAULT_PREFIX[type];
     const rows = await tx.$queryRaw<{ value: number; prefix: string; code: string }[]>`
-      WITH seq AS (
-        INSERT INTO document_sequences (id, branch_id, document_type, financial_year, prefix, next_value, updated_at)
-        VALUES (gen_random_uuid(), ${branchId}::uuid, ${type}::"DocumentType", ${fy}, ${prefix}, 2, now())
-        ON CONFLICT (branch_id, document_type, financial_year)
-        DO UPDATE SET next_value = document_sequences.next_value + 1, updated_at = now()
-        RETURNING next_value - 1 AS value, prefix
-      )
-      SELECT seq.value, seq.prefix, b.code FROM seq JOIN branches b ON b.id = ${branchId}::uuid`;
+      SET NOCOUNT ON;
+      DECLARE @seq TABLE (value INT, prefix NVARCHAR(16));
+      MERGE document_sequences WITH (HOLDLOCK) AS t
+      USING (SELECT ${branchId} AS branch_id, ${type} AS document_type, ${fy} AS financial_year) AS s
+        ON t.branch_id = s.branch_id AND t.document_type = s.document_type AND t.financial_year = s.financial_year
+      WHEN MATCHED THEN UPDATE SET next_value = t.next_value + 1, updated_at = SYSUTCDATETIME()
+      WHEN NOT MATCHED THEN INSERT (id, branch_id, document_type, financial_year, prefix, next_value, updated_at)
+        VALUES (${randomUUID()}, s.branch_id, s.document_type, s.financial_year, ${prefix}, 2, SYSUTCDATETIME())
+      OUTPUT inserted.next_value - 1, inserted.prefix INTO @seq;
+      SELECT seq.value, seq.prefix, b.code FROM @seq seq JOIN branches b ON b.id = ${branchId};`;
     const row = rows[0];
     if (!row) throw new Error("Branch not found for document numbering");
     const number = formatDocumentNumber(type, row.prefix, row.code, fy, row.value);

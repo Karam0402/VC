@@ -1,6 +1,6 @@
 /**
  * Money is handled as integer paise in business logic and as DECIMAL(12,2) in
- * Postgres. Never use floating point rupees for arithmetic.
+ * the database. Never use floating point rupees for arithmetic.
  */
 export type Paise = number;
 

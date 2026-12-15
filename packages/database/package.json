@@ -11,8 +11,8 @@
   },
   "scripts": {
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:deploy": "tsx scripts/migrate.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset-test": "tsx scripts/reset-test-db.ts",
     "db:studio": "prisma studio",
@@ -21,16 +21,18 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "pg": "8.23.1"
+    "@prisma/driver-adapter-utils": "7.10.1",
+    "async-mutex": "0.5.0",
+    "msnodesqlv8": "6.3.1",
+    "mssql": "12.8.4"
   },
   "devDependencies": {
     "@erp/config": "workspace:*",
     "@erp/shared-types": "workspace:*",
     "@node-rs/argon2": "2.2.2",
+    "@types/mssql": "^12.3.2",
     "@types/node": "22.20.7",
-    "@types/pg": "8.23.1",
     "dotenv": "18.0.10",
     "prisma": "7.10.1",
     "tsx": "4.23.15",

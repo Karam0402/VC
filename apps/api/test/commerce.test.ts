@@ -41,7 +41,7 @@ beforeAll(async () => {
   const settings = await t.prisma.businessSettings.findFirstOrThrow();
   await t.prisma.businessSettings.update({
     where: { id: settings.id },
-    data: { loyaltyPointsPerRupee: "0.1", loyaltyPointValue: "0.5", referralBonusPoints: 50, pricesIncludeTax: true, paymentConfig: { cod: true, online: true } },
+    data: { loyaltyPointsPerRupee: "0.1", loyaltyPointValue: "0.5", referralBonusPoints: 50, pricesIncludeTax: true, paymentConfig: JSON.stringify({ cod: true, online: true }) },
   });
 });
 afterAll(() => t.close());

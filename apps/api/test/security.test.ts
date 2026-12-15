@@ -181,7 +181,7 @@ describe("HTTP hardening", () => {
   });
 
   it("refuses console SMS and email in production", () => {
-    const base = { DATABASE_URL: "postgresql://x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", MAIL_PROVIDER: "smtp", SMTP_URL: "smtp://x", SMS_PROVIDER: "console" };
+    const base = { DATABASE_URL: "Server=x;Database=x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", MAIL_PROVIDER: "smtp", SMTP_URL: "smtp://x", SMS_PROVIDER: "console" };
     expect(() => loadEnv({ ...base, NODE_ENV: "production" })).toThrow(/Console SMS/);
     expect(loadEnv({ ...base, NODE_ENV: "development" }).SWAGGER_ENABLED).toBe(true);
   });
@@ -205,7 +205,7 @@ describe("MSG91 SMS provider", () => {
   });
 
   it("needs its key and template in production", () => {
-    const base = { DATABASE_URL: "postgresql://x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", MAIL_PROVIDER: "smtp", SMTP_URL: "smtp://x", NODE_ENV: "production" };
+    const base = { DATABASE_URL: "Server=x;Database=x", REDIS_URL: "redis://x", JWT_ACCESS_SECRET: "a".repeat(40), OTP_HASH_SECRET: "b".repeat(40), CORS_ORIGINS: "https://shop.example", MAIL_PROVIDER: "smtp", SMTP_URL: "smtp://x", NODE_ENV: "production" };
     expect(() => loadEnv({ ...base, SMS_PROVIDER: "msg91" })).toThrow(/MSG91_AUTH_KEY/);
     expect(loadEnv({ ...base, SMS_PROVIDER: "msg91", MSG91_AUTH_KEY: "k", MSG91_TEMPLATE_ID: "t" }).SMS_PROVIDER).toBe("msg91");
   });

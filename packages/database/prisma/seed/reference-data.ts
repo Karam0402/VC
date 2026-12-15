@@ -3,7 +3,7 @@
  * editable from the admin dashboard afterwards. No sample products, orders or
  * customers are seeded: production modules only ever show real data.
  */
-import type { CakeOptionType, CatalogType, KitchenStation } from "../../src/generated/prisma/client";
+import type { CakeOptionType, CatalogType, KitchenStation } from "../../src/enums";
 
 export const TAX_RATES = [
   { name: "GST 0%", rate: "0" },

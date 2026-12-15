@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
-import { Prisma } from "@erp/database";
+import { Prisma, toJson } from "@erp/database";
 import { PERMISSIONS } from "@erp/shared-types";
 import {
   addonSchema,
@@ -153,7 +153,7 @@ export class AdminProductsController {
     @Body(new ZodPipe(updateProductSchema)) body: UpdateProductInput,
   ) {
     const before = await this.load(id);
-    const data: Prisma.ProductUncheckedUpdateInput = { ...body };
+    const data: Prisma.ProductUncheckedUpdateInput = { ...body, tags: body.tags === undefined ? undefined : toJson(body.tags) };
     if (body.categoryId && body.categoryId !== before.categoryId) {
       const category = await this.products.resolveCategory(body.categoryId);
       if (category.catalogType !== before.catalogType) {

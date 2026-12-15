@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import type { Prisma } from "@erp/database";
+import { toJson, type Prisma } from "@erp/database";
 import { PrismaService } from "./prisma.service";
 
 export interface AuditEntry {
@@ -32,8 +32,8 @@ export class AuditService {
           action: entry.action,
           entityType: entry.entityType,
           entityId: entry.entityId ?? null,
-          before: (entry.before ?? undefined) as Prisma.InputJsonValue | undefined,
-          after: (entry.after ?? undefined) as Prisma.InputJsonValue | undefined,
+          before: entry.before == null ? null : toJson(entry.before),
+          after: entry.after == null ? null : toJson(entry.after),
           ipAddress: entry.ipAddress ?? null,
           userAgent: entry.userAgent?.slice(0, 512) ?? null,
           requestId: entry.requestId ?? null,

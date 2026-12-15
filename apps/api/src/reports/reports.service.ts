@@ -71,7 +71,7 @@ export class ReportsService {
       start: istStartOfDay(input.from),
       end: istStartOfDay(addDays(input.to, 1)),
       branchId: auth.branchId,
-      bf: (alias) => (auth.branchId ? Prisma.sql`AND ${Prisma.raw(alias)}.branch_id = ${auth.branchId}::uuid` : Prisma.empty),
+      bf: (alias) => (auth.branchId ? Prisma.sql`AND ${Prisma.raw(alias)}.branch_id = ${auth.branchId}` : Prisma.empty),
     };
     const branch = auth.branchId ? ((await this.prisma.branch.findUnique({ where: { id: auth.branchId }, select: { name: true } }))?.name ?? null) : null;
     const body = await this.builders[key]!(ctx);
@@ -99,14 +99,14 @@ export class ReportsService {
   /** One row per sale that stands: online orders (not cancelled) and completed counter bills. */
   private docs(c: Ctx) {
     return Prisma.sql`
-      SELECT 'ONLINE' AS src, o.channel::text AS channel, o.fulfillment_type::text AS fulfil, o.id, o.customer_id, o.placed_at AS at,
+      SELECT 'ONLINE' AS src, o.channel AS channel, o.fulfillment_type AS fulfil, o.id, o.customer_id, o.placed_at AS at,
              o.discount_total + o.loyalty_discount AS discount, o.taxable_amount, o.tax_total, o.round_off, o.grand_total,
              o.grand_total - o.taxable_amount - o.tax_total - o.round_off AS charges
       FROM orders o
       WHERE o.placed_at >= ${c.start} AND o.placed_at < ${c.end} AND o.status <> 'CANCELLED' ${c.bf("o")}
       UNION ALL
       SELECT 'POS', 'POS', 'COUNTER', s.id, s.customer_id, s.completed_at,
-             s.discount_total, s.taxable_amount, s.tax_total, s.round_off, s.grand_total, 0::numeric
+             s.discount_total, s.taxable_amount, s.tax_total, s.round_off, s.grand_total, CAST(0 AS DECIMAL(12,2))
       FROM pos_sales s
       WHERE s.completed_at >= ${c.start} AND s.completed_at < ${c.end} AND s.status IN ('COMPLETED', 'REFUNDED') ${c.bf("s")}`;
   }
@@ -114,13 +114,13 @@ export class ReportsService {
   /** One row per item line of the sales in `docs`. */
   private lines(c: Ctx) {
     return Prisma.sql`
-      SELECT 'ONLINE' AS src, o.placed_at AS at, li.product_variant_id, li.product_name, li.variant_name, li.catalog_type::text AS catalog_type,
-             li.hsn_code, li.tax_rate, li.quantity::numeric AS qty, li.discount_amount, li.taxable_amount,
+      SELECT 'ONLINE' AS src, o.placed_at AS at, li.product_variant_id, li.product_name, li.variant_name, li.catalog_type AS catalog_type,
+             li.hsn_code, li.tax_rate, CAST(li.quantity AS DECIMAL(14,3)) AS qty, li.discount_amount, li.taxable_amount,
              li.cgst_amount, li.sgst_amount, li.igst_amount, li.line_total
       FROM order_items li JOIN orders o ON o.id = li.order_id
       WHERE o.placed_at >= ${c.start} AND o.placed_at < ${c.end} AND o.status <> 'CANCELLED' ${c.bf("o")}
       UNION ALL
-      SELECT 'POS', s.completed_at, li.product_variant_id, li.product_name, li.variant_name, li.catalog_type::text,
+      SELECT 'POS', s.completed_at, li.product_variant_id, li.product_name, li.variant_name, li.catalog_type,
              li.hsn_code, li.tax_rate, li.quantity, li.discount_amount, li.taxable_amount,
              li.cgst_amount, li.sgst_amount, li.igst_amount, li.line_total
       FROM pos_sale_items li JOIN pos_sales s ON s.id = li.pos_sale_id
@@ -130,21 +130,29 @@ export class ReportsService {
   /** Money given back in the period on sales that still stand. `ex_tax` takes GST out (credit note split, or pro rata online). */
   private refunds(c: Ctx) {
     return Prisma.sql`
-      SELECT r.created_at AS at, r.amount, COALESCE(r.method::text, 'OTHER') AS method, 'ONLINE' AS src,
+      SELECT r.created_at AS at, r.amount, COALESCE(r.method, 'OTHER') AS method, 'ONLINE' AS src,
              CASE WHEN o.grand_total > 0 THEN r.amount * (o.grand_total - o.tax_total) / o.grand_total ELSE r.amount END AS ex_tax
       FROM refunds r JOIN orders o ON o.id = r.order_id
       WHERE r.status IN ('APPROVED', 'PROCESSING', 'COMPLETED') AND o.status <> 'CANCELLED'
         AND r.created_at >= ${c.start} AND r.created_at < ${c.end} ${c.bf("o")}
       UNION ALL
-      SELECT r.created_at, r.amount, COALESCE(r.method::text, 'OTHER'), 'POS', COALESCE(i.taxable_amount, r.amount)
+      SELECT r.created_at, r.amount, COALESCE(r.method, 'OTHER'), 'POS', COALESCE(i.taxable_amount, r.amount)
       FROM refunds r JOIN pos_sales s ON s.id = r.pos_sale_id
       LEFT JOIN invoices i ON i.type = 'CREDIT_NOTE' AND i.branch_id = s.branch_id AND i.invoice_number = r.credit_note_number
       WHERE r.status = 'COMPLETED' AND s.status <> 'CANCELLED'
         AND r.created_at >= ${c.start} AND r.created_at < ${c.end} ${c.bf("s")}`;
   }
 
+  /** Period key (YYYY-MM-DD of the day, Monday of the week, or 1st of the month) of a UTC timestamp, in IST. */
   private bucket(c: Ctx, expr: Prisma.Sql) {
-    return Prisma.sql`to_char(date_trunc(${c.groupBy}, ${expr} AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD')`;
+    return this.dateBucket(c, Prisma.sql`CAST(DATEADD(minute, 330, ${expr}) AS date)`);
+  }
+
+  /** Same as bucket() for a value that already is a calendar date. */
+  private dateBucket(c: Ctx, d: Prisma.Sql) {
+    if (c.groupBy === "month") return Prisma.sql`CONVERT(char(10), DATEFROMPARTS(YEAR(${d}), MONTH(${d}), 1), 23)`;
+    if (c.groupBy === "week") return Prisma.sql`CONVERT(char(10), DATEADD(day, -((DATEPART(weekday, ${d}) + @@DATEFIRST - 2) % 7), ${d}), 23)`;
+    return Prisma.sql`CONVERT(char(10), ${d}, 23)`;
   }
 
   /** Every period in the range, so quiet days show as zero instead of disappearing. */
@@ -178,13 +186,13 @@ export class ReportsService {
         FROM stock_movements m JOIN inventory_items ii ON ii.id = m.inventory_item_id
         WHERE m.type IN ('SALE_ONLINE', 'SALE_POS', 'SALE_RETURN', 'ORDER_CANCEL_REVERSAL') AND ii.product_variant_id IS NOT NULL
           AND m.created_at >= ${c.start} AND m.created_at < ${c.end} ${c.bf("m")}
-        GROUP BY 1`,
+        GROUP BY ii.product_variant_id`,
       this.prisma.$queryRaw<Array<{ variant_id: string; cost: Prisma.Decimal | null; missing: bigint }>>`
         WITH l AS (${this.lines(c)})
-        SELECT l.product_variant_id AS variant_id, SUM(l.qty * pv.cost_price) AS cost, COUNT(*) FILTER (WHERE pv.cost_price IS NULL) AS missing
+        SELECT l.product_variant_id AS variant_id, SUM(l.qty * pv.cost_price) AS cost, SUM(CASE WHEN pv.cost_price IS NULL THEN 1 ELSE 0 END) AS missing
         FROM l JOIN product_variants pv ON pv.id = l.product_variant_id
-        WHERE NOT pv.track_stock
-        GROUP BY 1`,
+        WHERE pv.track_stock = 0
+        GROUP BY l.product_variant_id`,
     ]);
     const cost = new Map<string, Prisma.Decimal>();
     for (const r of [...tracked, ...untracked]) cost.set(r.variant_id, (cost.get(r.variant_id) ?? ZERO).plus(dec(r.cost)));
@@ -204,12 +212,12 @@ export class ReportsService {
     const [rows, refunds, totals] = await Promise.all([
       this.prisma.$queryRaw<Array<{ p: string; bills: bigint; gross: Prisma.Decimal; discount: Prisma.Decimal; tax: Prisma.Decimal }>>`
         WITH d AS (${this.docs(c)})
-        SELECT ${this.bucket(c, Prisma.sql`d.at`)} AS p, COUNT(*) AS bills, SUM(d.grand_total) AS gross, SUM(d.discount) AS discount, SUM(d.tax_total) AS tax
-        FROM d GROUP BY 1`,
+        SELECT x.p, COUNT(*) AS bills, SUM(x.grand_total) AS gross, SUM(x.discount) AS discount, SUM(x.tax_total) AS tax
+        FROM (SELECT ${this.bucket(c, Prisma.sql`d.at`)} AS p, d.grand_total, d.discount, d.tax_total FROM d) x GROUP BY x.p`,
       this.prisma.$queryRaw<Array<{ p: string; amount: Prisma.Decimal }>>`
-        WITH r AS (${this.refunds(c)}) SELECT ${this.bucket(c, Prisma.sql`r.at`)} AS p, SUM(r.amount) AS amount FROM r GROUP BY 1`,
+        WITH r AS (${this.refunds(c)}) SELECT x.p, SUM(x.amount) AS amount FROM (SELECT ${this.bucket(c, Prisma.sql`r.at`)} AS p, r.amount FROM r) x GROUP BY x.p`,
       this.prisma.$queryRaw<Array<{ online: bigint; counter: bigint }>>`
-        WITH d AS (${this.docs(c)}) SELECT COUNT(*) FILTER (WHERE src = 'ONLINE') AS online, COUNT(*) FILTER (WHERE src = 'POS') AS counter FROM d`,
+        WITH d AS (${this.docs(c)}) SELECT SUM(CASE WHEN src = 'ONLINE' THEN 1 ELSE 0 END) AS online, SUM(CASE WHEN src = 'POS' THEN 1 ELSE 0 END) AS counter FROM d`,
     ]);
     const by = new Map(rows.map((r) => [r.p, r]));
     const ref = new Map(refunds.map((r) => [r.p, dec(r.amount)]));
@@ -248,9 +256,9 @@ export class ReportsService {
   private async channels(c: Ctx) {
     const [byChannel, byFulfil] = await Promise.all([
       this.prisma.$queryRaw<Array<{ k: string; bills: bigint; gross: Prisma.Decimal }>>`
-        WITH d AS (${this.docs(c)}) SELECT d.channel AS k, COUNT(*) AS bills, SUM(d.grand_total) AS gross FROM d GROUP BY 1 ORDER BY 3 DESC`,
+        WITH d AS (${this.docs(c)}) SELECT d.channel AS k, COUNT(*) AS bills, SUM(d.grand_total) AS gross FROM d GROUP BY d.channel ORDER BY 3 DESC`,
       this.prisma.$queryRaw<Array<{ k: string; bills: bigint; gross: Prisma.Decimal }>>`
-        WITH d AS (${this.docs(c)}) SELECT d.fulfil AS k, COUNT(*) AS bills, SUM(d.grand_total) AS gross FROM d GROUP BY 1 ORDER BY 3 DESC`,
+        WITH d AS (${this.docs(c)}) SELECT d.fulfil AS k, COUNT(*) AS bills, SUM(d.grand_total) AS gross FROM d GROUP BY d.fulfil ORDER BY 3 DESC`,
     ]);
     const total = byChannel.reduce((s, r) => s.plus(r.gross), ZERO);
     const bills = byChannel.reduce((s, r) => s + n(r.bills), 0);
@@ -277,7 +285,7 @@ export class ReportsService {
         WITH l AS (${this.lines(c)})
         SELECT l.product_variant_id AS variant_id, MAX(l.product_name) AS product, MAX(l.variant_name) AS variant, MAX(l.catalog_type) AS type,
                SUM(l.qty) AS qty, SUM(l.taxable_amount) AS net, SUM(l.cgst_amount + l.sgst_amount + l.igst_amount) AS tax, SUM(l.line_total) AS gross
-        FROM l GROUP BY 1 ORDER BY 6 DESC`,
+        FROM l GROUP BY l.product_variant_id ORDER BY 6 DESC`,
       this.cogsByVariant(c),
     ]);
     let [qty, net, cost, costedNet] = [ZERO, ZERO, ZERO, ZERO];
@@ -314,7 +322,7 @@ export class ReportsService {
       WITH l AS (${this.lines(c)})
       SELECT cat.id, cat.name, l.catalog_type AS type, SUM(l.qty) AS qty, SUM(l.taxable_amount) AS net, SUM(l.line_total) AS gross, COUNT(DISTINCT p.id) AS products
       FROM l JOIN product_variants pv ON pv.id = l.product_variant_id JOIN products p ON p.id = pv.product_id JOIN categories cat ON cat.id = p.category_id
-      GROUP BY 1, 2, 3 ORDER BY 5 DESC`;
+      GROUP BY cat.id, cat.name, l.catalog_type ORDER BY 5 DESC`;
     const total = rows.reduce((s, r) => s.plus(r.net), ZERO);
     const types = ["FOOD", "BAKERY"].map((t) => {
       const rs = rows.filter((r) => r.type === t);
@@ -345,21 +353,21 @@ export class ReportsService {
   private async payments(c: Ctx) {
     const [online, counter, refunds] = await Promise.all([
       this.prisma.$queryRaw<Array<{ k: string; count: bigint; amount: Prisma.Decimal }>>`
-        SELECT COALESCE(p.method::text, 'OTHER') AS k, COUNT(*) AS count, SUM(p.amount) AS amount
+        SELECT COALESCE(p.method, 'OTHER') AS k, COUNT(*) AS count, SUM(p.amount) AS amount
         FROM payments p JOIN orders o ON o.id = p.order_id
         WHERE p.status IN ('CAPTURED', 'REFUNDED') AND COALESCE(p.paid_at, p.updated_at) >= ${c.start} AND COALESCE(p.paid_at, p.updated_at) < ${c.end} ${c.bf("o")}
-        GROUP BY 1`,
+        GROUP BY COALESCE(p.method, 'OTHER')`,
       this.prisma.$queryRaw<Array<{ k: string; count: bigint; amount: Prisma.Decimal }>>`
-        SELECT pp.method::text AS k, COUNT(*) AS count, SUM(pp.amount) AS amount
+        SELECT pp.method AS k, COUNT(*) AS count, SUM(pp.amount) AS amount
         FROM pos_payments pp JOIN pos_sales s ON s.id = pp.pos_sale_id
         WHERE s.status IN ('COMPLETED', 'REFUNDED', 'CANCELLED') AND s.completed_at >= ${c.start} AND s.completed_at < ${c.end} ${c.bf("s")}
-        GROUP BY 1`,
+        GROUP BY pp.method`,
       this.prisma.$queryRaw<Array<{ k: string; amount: Prisma.Decimal }>>`
-        SELECT COALESCE(r.method::text, 'OTHER') AS k, SUM(r.amount) AS amount
+        SELECT COALESCE(r.method, 'OTHER') AS k, SUM(r.amount) AS amount
         FROM refunds r LEFT JOIN orders o ON o.id = r.order_id LEFT JOIN pos_sales s ON s.id = r.pos_sale_id
         WHERE r.status IN ('APPROVED', 'PROCESSING', 'COMPLETED') AND r.created_at >= ${c.start} AND r.created_at < ${c.end}
-          ${c.branchId ? Prisma.sql`AND COALESCE(o.branch_id, s.branch_id) = ${c.branchId}::uuid` : Prisma.empty}
-        GROUP BY 1`,
+          ${c.branchId ? Prisma.sql`AND COALESCE(o.branch_id, s.branch_id) = ${c.branchId}` : Prisma.empty}
+        GROUP BY COALESCE(r.method, 'OTHER')`,
     ]);
     const keys = Object.keys(METHOD).filter((k) => [online, counter, refunds].some((l) => l.some((r) => r.k === k)));
     const get = (l: Array<{ k: string; amount: Prisma.Decimal }>, k: string) => dec(l.find((r) => r.k === k)?.amount);
@@ -392,15 +400,15 @@ export class ReportsService {
   private async customers(c: Ctx) {
     const [stats, top, fresh] = await Promise.all([
       this.prisma.$queryRaw<Array<{ active: bigint; repeat: bigint; walkin: bigint; known: Prisma.Decimal | null }>>`
-        WITH d AS (${this.docs(c)}), per AS (SELECT customer_id, COUNT(*) AS n FROM d WHERE customer_id IS NOT NULL GROUP BY 1)
-        SELECT (SELECT COUNT(*) FROM per) AS active, (SELECT COUNT(*) FROM per WHERE n > 1) AS repeat,
+        WITH d AS (${this.docs(c)}), per AS (SELECT customer_id, COUNT(*) AS n FROM d WHERE customer_id IS NOT NULL GROUP BY customer_id)
+        SELECT (SELECT COUNT(*) FROM per) AS active, (SELECT COUNT(*) FROM per WHERE n > 1) AS [repeat],
                (SELECT COUNT(*) FROM d WHERE customer_id IS NULL) AS walkin, (SELECT SUM(grand_total) FROM d WHERE customer_id IS NOT NULL) AS known`,
       this.prisma.$queryRaw<Array<{ id: string; name: string | null; phone: string | null; bills: bigint; spend: Prisma.Decimal; last: Date; first_order: Date | null }>>`
         WITH d AS (${this.docs(c)})
-        SELECT u.id, u.full_name AS name, u.phone, COUNT(*) AS bills, SUM(d.grand_total) AS spend, MAX(d.at) AS last,
+        SELECT TOP (25) u.id, u.full_name AS name, u.phone, COUNT(*) AS bills, SUM(d.grand_total) AS spend, MAX(d.at) AS last,
                (SELECT MIN(o.placed_at) FROM orders o WHERE o.customer_id = u.id AND o.placed_at IS NOT NULL) AS first_order
         FROM d JOIN users u ON u.id = d.customer_id
-        GROUP BY 1, 2, 3 ORDER BY 5 DESC LIMIT 25`,
+        GROUP BY u.id, u.full_name, u.phone ORDER BY 5 DESC`,
       this.prisma.user.count({ where: { type: "CUSTOMER", deletedAt: null, createdAt: { gte: c.start, lt: c.end } } }),
     ]);
     const s = stats[0]!;
@@ -427,10 +435,10 @@ export class ReportsService {
   private async staff(c: Ctx) {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; code: string; name: string | null; designation: string; present: bigint; half: bigint; absent: bigint; minutes: bigint | null; bills: bigint; billed: Prisma.Decimal | null; batches: bigint; tasks: bigint }>>`
       SELECT sp.id, sp.employee_code AS code, u.full_name AS name, sp.designation,
-        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'PRESENT' AND a.date BETWEEN ${c.from}::date AND ${c.to}::date) AS present,
-        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'HALF_DAY' AND a.date BETWEEN ${c.from}::date AND ${c.to}::date) AS half,
-        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'ABSENT' AND a.date BETWEEN ${c.from}::date AND ${c.to}::date) AS absent,
-        (SELECT SUM(a.worked_minutes) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.date BETWEEN ${c.from}::date AND ${c.to}::date) AS minutes,
+        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'PRESENT' AND a.date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date)) AS present,
+        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'HALF_DAY' AND a.date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date)) AS half,
+        (SELECT COUNT(*) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.status = 'ABSENT' AND a.date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date)) AS absent,
+        (SELECT SUM(a.worked_minutes) FROM staff_attendance a WHERE a.staff_id = sp.id AND a.date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date)) AS minutes,
         (SELECT COUNT(*) FROM pos_sales s WHERE s.cashier_id = sp.id AND s.status IN ('COMPLETED', 'REFUNDED') AND s.completed_at >= ${c.start} AND s.completed_at < ${c.end}) AS bills,
         (SELECT SUM(s.grand_total) FROM pos_sales s WHERE s.cashier_id = sp.id AND s.status IN ('COMPLETED', 'REFUNDED') AND s.completed_at >= ${c.start} AND s.completed_at < ${c.end}) AS billed,
         (SELECT COUNT(*) FROM production_orders po WHERE po.assigned_to_id = sp.id AND po.completed_at >= ${c.start} AND po.completed_at < ${c.end}) AS batches,
@@ -462,18 +470,21 @@ export class ReportsService {
 
   private async wastage(c: Ctx) {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; item: string; kind: string; unit: string; reason: string; qty: Prisma.Decimal; cost: Prisma.Decimal | null }>>`
-      SELECT ii.id, ii.name AS item, ii.kind::text AS kind, ii.unit::text AS unit, w.reason::text AS reason, SUM(w.quantity) AS qty,
-             SUM(COALESCE(w.cost_amount, mv.cost, w.quantity * ii.average_cost)) AS cost
+      SELECT ii.id, ii.name AS item, ii.kind AS kind, ii.unit AS unit, w.reason AS reason, SUM(w.quantity) AS qty,
+             SUM(COALESCE(w.cost_amount, CASE WHEN mv.n > 0 THEN mv.known + mv.uncosted_qty * COALESCE(ii.average_cost, 0) END, w.quantity * ii.average_cost)) AS cost
       FROM production_wastage w JOIN inventory_items ii ON ii.id = w.inventory_item_id
-      LEFT JOIN LATERAL (
-        SELECT SUM(ABS(m.quantity) * COALESCE(m.unit_cost, ii.average_cost, 0)) AS cost, MAX(m.branch_id::text)::uuid AS branch_id
+      OUTER APPLY (
+        -- SQL Server cannot mix an outer column (ii.average_cost) into an aggregate here, so the
+        -- movements without a unit cost are summed as quantity and priced outside.
+        SELECT COUNT(*) AS n, SUM(ABS(m.quantity) * COALESCE(m.unit_cost, 0)) AS known,
+               SUM(CASE WHEN m.unit_cost IS NULL THEN ABS(m.quantity) ELSE 0 END) AS uncosted_qty, MAX(m.branch_id) AS branch_id
         FROM stock_movements m WHERE m.reference_type = 'WASTAGE' AND m.reference_id = w.id
-      ) mv ON TRUE
+      ) mv
       LEFT JOIN production_order_items poi ON poi.id = w.production_order_item_id
       LEFT JOIN production_orders po ON po.id = poi.production_order_id
       WHERE w.created_at >= ${c.start} AND w.created_at < ${c.end}
-        ${c.branchId ? Prisma.sql`AND COALESCE(mv.branch_id, po.branch_id) = ${c.branchId}::uuid` : Prisma.empty}
-      GROUP BY 1, 2, 3, 4, 5 ORDER BY 7 DESC NULLS LAST`;
+        ${c.branchId ? Prisma.sql`AND COALESCE(mv.branch_id, po.branch_id) = ${c.branchId}` : Prisma.empty}
+      GROUP BY ii.id, ii.name, ii.kind, ii.unit, w.reason ORDER BY 7 DESC`;
     const total = rows.reduce((s, r) => s.plus(dec(r.cost)), ZERO);
     const reasons = new Map<string, Prisma.Decimal>();
     for (const r of rows) reasons.set(r.reason, (reasons.get(r.reason) ?? ZERO).plus(dec(r.cost)));
@@ -502,10 +513,10 @@ export class ReportsService {
 
   private async inventory(c: Ctx) {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; name: string; sku: string; kind: string; unit: string; qty: Prisma.Decimal; cost: Prisma.Decimal | null; reorder: Prisma.Decimal }>>`
-      SELECT ii.id, ii.name, ii.sku, ii.kind::text AS kind, ii.unit::text AS unit, SUM(sl.quantity_on_hand) AS qty, ii.average_cost AS cost, ii.reorder_level AS reorder
+      SELECT ii.id, ii.name, ii.sku, ii.kind AS kind, ii.unit AS unit, SUM(sl.quantity_on_hand) AS qty, ii.average_cost AS cost, ii.reorder_level AS reorder
       FROM inventory_items ii JOIN stock_levels sl ON sl.inventory_item_id = ii.id
       WHERE ii.deleted_at IS NULL ${c.bf("sl")}
-      GROUP BY 1, 2, 3, 4, 5, 7, 8
+      GROUP BY ii.id, ii.name, ii.sku, ii.kind, ii.unit, ii.average_cost, ii.reorder_level
       HAVING SUM(sl.quantity_on_hand) <> 0
       ORDER BY SUM(sl.quantity_on_hand) * COALESCE(ii.average_cost, 0) DESC`;
     let [value, raw, ready, low, noCost] = [ZERO, ZERO, ZERO, 0, 0];
@@ -542,18 +553,18 @@ export class ReportsService {
       this.prisma.$queryRaw<Array<{ rate: Prisma.Decimal; taxable: Prisma.Decimal; cgst: Prisma.Decimal; sgst: Prisma.Decimal; igst: Prisma.Decimal }>>`
         WITH l AS (${this.lines(c)})
         SELECT l.tax_rate AS rate, SUM(l.taxable_amount) AS taxable, SUM(l.cgst_amount) AS cgst, SUM(l.sgst_amount) AS sgst, SUM(l.igst_amount) AS igst
-        FROM l GROUP BY 1 ORDER BY 1`,
+        FROM l GROUP BY l.tax_rate ORDER BY 1`,
       this.prisma.$queryRaw<Array<{ hsn: string | null; rate: Prisma.Decimal; qty: Prisma.Decimal; taxable: Prisma.Decimal; tax: Prisma.Decimal }>>`
         WITH l AS (${this.lines(c)})
         SELECT l.hsn_code AS hsn, l.tax_rate AS rate, SUM(l.qty) AS qty, SUM(l.taxable_amount) AS taxable, SUM(l.cgst_amount + l.sgst_amount + l.igst_amount) AS tax
-        FROM l GROUP BY 1, 2 ORDER BY 1 NULLS LAST, 2`,
+        FROM l GROUP BY l.hsn_code, l.tax_rate ORDER BY CASE WHEN l.hsn_code IS NULL THEN 1 ELSE 0 END, 1, 2`,
       this.prisma.$queryRaw<Array<{ number: string; at: Date; taxable: Prisma.Decimal; cgst: Prisma.Decimal; sgst: Prisma.Decimal; igst: Prisma.Decimal; total: Prisma.Decimal }>>`
         SELECT i.invoice_number AS number, i.issued_at AS at, i.taxable_amount AS taxable, i.cgst_amount AS cgst, i.sgst_amount AS sgst, i.igst_amount AS igst, i.total_amount AS total
         FROM invoices i WHERE i.type = 'CREDIT_NOTE' AND i.issued_at >= ${c.start} AND i.issued_at < ${c.end} ${c.bf("i")}
         ORDER BY i.issued_at`,
       this.prisma.$queryRaw<Array<{ purchases: Prisma.Decimal | null; expenses: Prisma.Decimal | null }>>`
-        SELECT (SELECT SUM(pi.tax_amount) FROM purchase_invoices pi WHERE pi.status <> 'CANCELLED' AND pi.invoice_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("pi")}) AS purchases,
-               (SELECT SUM(e.tax_amount) FROM expenses e WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("e")}) AS expenses`,
+        SELECT (SELECT SUM(pi.tax_amount) FROM purchase_invoices pi WHERE pi.status <> 'CANCELLED' AND pi.invoice_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("pi")}) AS purchases,
+               (SELECT SUM(e.tax_amount) FROM expenses e WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("e")}) AS expenses`,
     ]);
     const sum = <T,>(l: T[], f: (r: T) => Dec) => l.reduce((s, r) => s.plus(dec(f(r))), ZERO);
     const out = sum(rates, (r) => dec(r.cgst).plus(r.sgst).plus(r.igst));
@@ -595,8 +606,8 @@ export class ReportsService {
       this.prisma.$queryRaw<Array<{ id: string; name: string; bills: bigint; taxable: Prisma.Decimal; tax: Prisma.Decimal; total: Prisma.Decimal; paid: Prisma.Decimal }>>`
         SELECT s.id, s.name, COUNT(*) AS bills, SUM(pi.taxable_amount) AS taxable, SUM(pi.tax_amount) AS tax, SUM(pi.total_amount) AS total, SUM(pi.amount_paid) AS paid
         FROM purchase_invoices pi JOIN suppliers s ON s.id = pi.supplier_id
-        WHERE pi.status <> 'CANCELLED' AND pi.invoice_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("pi")}
-        GROUP BY 1, 2 ORDER BY 6 DESC`,
+        WHERE pi.status <> 'CANCELLED' AND pi.invoice_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("pi")}
+        GROUP BY s.id, s.name ORDER BY 6 DESC`,
       this.prisma.$queryRaw<Array<{ amount: Prisma.Decimal | null }>>`
         SELECT SUM(a.amount) AS amount FROM supplier_payment_allocations a
         JOIN supplier_payments sp ON sp.id = a.payment_id JOIN purchase_invoices pi ON pi.id = a.invoice_id
@@ -627,12 +638,13 @@ export class ReportsService {
       this.prisma.$queryRaw<Array<{ id: string; name: string; count: bigint; amount: Prisma.Decimal; tax: Prisma.Decimal }>>`
         SELECT ec.id, ec.name, COUNT(*) AS count, SUM(e.amount) AS amount, SUM(e.tax_amount) AS tax
         FROM expenses e JOIN expense_categories ec ON ec.id = e.category_id
-        WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("e")}
-        GROUP BY 1, 2 ORDER BY 4 DESC`,
+        WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("e")}
+        GROUP BY ec.id, ec.name ORDER BY 4 DESC`,
       this.prisma.$queryRaw<Array<{ p: string; amount: Prisma.Decimal }>>`
-        SELECT to_char(date_trunc(${c.groupBy}, e.expense_date::timestamp), 'YYYY-MM-DD') AS p, SUM(e.amount) AS amount
-        FROM expenses e WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("e")}
-        GROUP BY 1`,
+        SELECT x.p, SUM(x.amount) AS amount FROM (
+          SELECT ${this.dateBucket(c, Prisma.sql`e.expense_date`)} AS p, e.amount
+          FROM expenses e WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("e")}
+        ) x GROUP BY x.p`,
     ]);
     const total = cats.reduce((s, r) => s.plus(r.amount), ZERO);
     const tax = cats.reduce((s, r) => s.plus(r.tax), ZERO);
@@ -669,8 +681,8 @@ export class ReportsService {
       this.wastage(c),
       this.prisma.$queryRaw<Array<{ name: string; amount: Prisma.Decimal }>>`
         SELECT ec.name, SUM(e.amount) AS amount FROM expenses e JOIN expense_categories ec ON ec.id = e.category_id
-        WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN ${c.from}::date AND ${c.to}::date ${c.bf("e")}
-        GROUP BY 1 ORDER BY 2 DESC`,
+        WHERE e.deleted_at IS NULL AND e.expense_date BETWEEN CAST(${c.from} AS date) AND CAST(${c.to} AS date) ${c.bf("e")}
+        GROUP BY ec.name ORDER BY 2 DESC`,
     ]);
     const sales = dec(rev[0]?.sales);
     const charges = dec(rev[0]?.charges);
